@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>T-Beam Shear Stress Calculator</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #f5f5f3;
+    color: #1a1a1a;
+    min-height: 100vh;
+    padding: 2rem 1rem;
+  }
+
+  .wrapper { max-width: 860px; margin: 0 auto; }
+
+  h1 { font-size: 20px; font-weight: 500; margin-bottom: 4px; }
+  .subtitle { font-size: 13px; color: #6b6b6b; margin-bottom: 1.5rem; }
+
+  .formula-block {
+    background: #fff;
+    border: 0.5px solid #d0d0cc;
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-bottom: 1.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: center;
+    align-items: center;
+  }
+  .formula {
+    font-family: "Courier New", monospace;
+    font-size: 14px;
+    color: #4a4a4a;
+    letter-spacing: 0.02em;
+  }
+  .formula span { color: #3266ad; font-weight: 600; }
+  .formula-sep { width: 1px; height: 24px; background: #d0d0cc; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .grid.full { grid-template-columns: 1fr; }
+
+  .card {
+    background: #fff;
+    border: 0.5px solid #d0d0cc;
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+  }
+
+  .section-title {
+    font-size: 11px;
+    font-weight: 500;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    margin-bottom: 14px;
+  }
+
+  .ctrl { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .ctrl label { font-size: 13px; color: #555; width: 155px; flex-shrink: 0; }
+  .ctrl input[type=range] { flex: 1; accent-color: #3266ad; cursor: pointer; }
+  .ctrl .val { font-size: 13px; font-weight: 500; color: #1a1a1a; min-width: 72px; text-align: right; }
+
+  .divider {
+    border: none;
+    border-top: 0.5px solid #e8e8e4;
+    margin: 10px 0 12px;
+  }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .metric {
+    background: #f5f5f3;
+    border-radius: 8px;
+    padding: 10px 12px;
+    text-align: center;
+  }
+  .metric-label { font-size: 11px; color: #888; margin-bottom: 4px; }
+  .metric-val   { font-size: 20px; font-weight: 500; color: #1a1a1a; }
+  .metric-val.hi { color: #3266ad; }
+  .metric-unit  { font-size: 11px; color: #888; }
+
+  .props-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 16px;
+    font-size: 12px;
+    color: #555;
+    margin-top: 2px;
+  }
+  .props-grid span { color: #1a1a1a; font-weight: 500; }
+
+  .region-tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-bottom: 12px;
+  }
+  .region-tag.web    { background: #dde8f5; color: #2353a4; }
+  .region-tag.flange { background: #fdeee0; color: #b05a10; }
+
+  .note { font-size: 12px; color: #6b6b6b; line-height: 1.6; margin-top: 10px; }
+
+  .viz { display: flex; gap: 20px; align-items: flex-start; }
+  .chart-wrap { position: relative; height: 340px; flex: 1; min-width: 0; }
+  svg#crossSec { flex-shrink: 0; }
+
+  .legend {
+    display: flex; gap: 18px; flex-wrap: wrap;
+    font-size: 12px; color: #555;
+    margin-bottom: 12px;
+  }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 2px; }
+
+  @media (max-width: 660px) {
+    .grid { grid-template-columns: 1fr; }
+    .viz  { flex-direction: column; align-items: center; }
+    .chart-wrap { width: 100%; }
+    svg#crossSec { width: 100% !important; max-width: 260px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <h1>Shear Stress Calculator — T-Beam</h1>
+  <p class="subtitle">T-beam cross-section — shear formula τ = VQ / (It)</p>
+
+  <div class="formula-block">
+    <div class="formula"><span>τ(y)</span> = VQ / (It)</div>
+    <div class="formula-sep"></div>
+    <div class="formula">Q = b<sub>f</sub> t<sub>f</sub>(ȳ<sub>jxn</sub> + t<sub>f</sub>/2) + b<sub>w</sub>(ȳ<sub>jxn</sub>² − y*²)/2 &nbsp;<em>[web]</em></div>
+    <div class="formula-sep"></div>
+    <div class="formula">I = Σ(I<sub>own</sub> + Ad²)</div>
+  </div>
+
+  <div class="grid">
+
+    <!-- ── Parameters ── -->
+    <div class="card">
+      <div class="section-title">Parameters</div>
+
+      <div class="ctrl">
+        <label>Shear force V (kN)</label>
+        <input type="range" id="V"  min="1"  max="200" step="1"  value="80">
+        <span class="val" id="Vval">80 kN</span>
+      </div>
+
+      <hr class="divider">
+      <div style="font-size:11px;color:#aaa;margin-bottom:10px;text-transform:uppercase;letter-spacing:.04em">Flange</div>
+
+      <div class="ctrl">
+        <label>Flange width b<sub>f</sub> (mm)</label>
+        <input type="range" id="bf" min="50"  max="400" step="5"  value="200">
+        <span class="val" id="bfval">200 mm</span>
+      </div>
+      <div class="ctrl">
+        <label>Flange thickness t<sub>f</sub> (mm)</label>
+        <input type="range" id="tf" min="10"  max="150" step="5"  value="50">
+        <span class="val" id="tfval">50 mm</span>
+      </div>
+
+      <hr class="divider">
+      <div style="font-size:11px;color:#aaa;margin-bottom:10px;text-transform:uppercase;letter-spacing:.04em">Web</div>
+
+      <div class="ctrl">
+        <label>Web width b<sub>w</sub> (mm)</label>
+        <input type="range" id="bw" min="10"  max="150" step="5"  value="30">
+        <span class="val" id="bwval">30 mm</span>
+      </div>
+      <div class="ctrl">
+        <label>Web height h<sub>w</sub> (mm)</label>
+        <input type="range" id="hw" min="50"  max="500" step="5"  value="200">
+        <span class="val" id="hwval">200 mm</span>
+      </div>
+
+      <hr class="divider">
+      <div class="ctrl">
+        <label>Position y* from N.A. (mm)</label>
+        <input type="range" id="y" min="-178" max="72" step="1" value="0">
+        <span class="val" id="yval">0 mm</span>
+      </div>
+    </div>
+
+    <!-- ── Results ── -->
+    <div class="card">
+      <div class="section-title">Results</div>
+
+      <div id="region-tag" class="region-tag web">Region: Web</div>
+
+      <div class="metrics">
+        <div class="metric">
+          <div class="metric-label">τ at y*</div>
+          <div class="metric-val hi" id="tau-y">—</div>
+          <div class="metric-unit">MPa</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">τ_max (at N.A.)</div>
+          <div class="metric-val" id="tau-max">—</div>
+          <div class="metric-unit">MPa</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">τ junction (web)</div>
+          <div class="metric-val" id="tau-jxn-web">—</div>
+          <div class="metric-unit">MPa</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">τ junction (flange)</div>
+          <div class="metric-val" id="tau-jxn-flange">—</div>
+          <div class="metric-unit">MPa</div>
+        </div>
+      </div>
+
+      <hr class="divider">
+      <div class="section-title" style="margin-bottom:8px">Section properties</div>
+      <div class="props-grid">
+        <div>I &nbsp;<span id="I-val">—</span> mm⁴</div>
+        <div>A &nbsp;<span id="A-val">—</span> mm²</div>
+        <div>ȳ (bottom) &nbsp;<span id="ybar-val">—</span> mm</div>
+        <div>Q at N.A. &nbsp;<span id="Q-val">—</span> mm³</div>
+        <div>ȳ<sub>jxn</sub> from N.A. &nbsp;<span id="yjxn-val">—</span> mm</div>
+        <div>b<sub>f</sub>/b<sub>w</sub> jump &nbsp;<span id="jump-val">—</span>×</div>
+      </div>
+
+      <p class="note">
+        At the flange–web junction the width drops from b<sub>f</sub> to b<sub>w</sub>,
+        causing an abrupt <strong>upward jump</strong> in τ (Q is continuous; only t changes).
+        The maximum stress occurs in the web, typically at the neutral axis.
+      </p>
+    </div>
+  </div>
+
+  <!-- ── Visualisation ── -->
+  <div class="grid full">
+    <div class="card">
+      <div class="section-title">Stress distribution — τ vs position from N.A.</div>
+      <div class="legend">
+        <span><span class="dot" style="background:#3266ad"></span>Web τ</span>
+        <span><span class="dot" style="background:#94b4d4"></span>Flange τ</span>
+        <span><span class="dot" style="background:#e67e22;border-radius:50%"></span>τ at y*</span>
+        <span><span class="dot" style="background:rgba(100,100,100,0.35);"></span>N.A. / junction</span>
+      </div>
+      <div class="viz">
+        <div class="chart-wrap">
+          <canvas id="distChart"
+            role="img"
+            aria-label="Shear stress distribution for T-beam cross-section">
+          </canvas>
+        </div>
+        <svg id="crossSec" width="240" height="320" viewBox="0 0 240 320"
+          role="img" aria-label="T-beam cross-section with neutral axis and y* position marker">
+        </svg>
+      </div>
+    </div>
+  </div>
+
+</div><!-- .wrapper -->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let chart;
+
+/* ── Section analysis ── */
+function computeSection(bf, tf, bw, hw) {
+  // all inputs in metres
+  const H   = hw + tf;
+  const Af  = bf * tf;
+  const Aw  = bw * hw;
+  const A   = Af + Aw;
+
+  // centroid from bottom (m)
+  const ybar = (Af * (hw + tf / 2) + Aw * (hw / 2)) / A;
+
+  // centroid distances from N.A.
+  const df = hw + tf / 2 - ybar;
+  const dw = hw / 2       - ybar;
+
+  // moment of inertia about N.A. (m⁴)
+  const I = bf * tf**3 / 12 + Af * df**2
+          + bw * hw**3 / 12 + Aw * dw**2;
+
+  const yJxn    = hw - ybar;      // junction y* from N.A. (m)
+  const yTop    = H  - ybar;      // top y* from N.A.   (m)
+  const yBottom = -ybar;          // bottom y* from N.A. (m)
+
+  return { H, Af, Aw, A, ybar, I, yJxn, yTop, yBottom };
+}
+
+function tauAt(V, bf, tf, bw, hw, yStar, sec) {
+  // yStar: m from N.A., positive upward
+  const { I, yJxn, yTop, yBottom } = sec;
+  if (yStar <= yBottom || yStar >= yTop) return 0;
+
+  let Q, t;
+  if (yStar >= yJxn) {
+    // Flange region: Q = area of flange above yStar × its centroid from N.A.
+    Q = bf / 2 * (yTop * yTop - yStar * yStar);
+    t = bf;
+  } else {
+    // Web region: Q = whole flange + web strip above yStar
+    const Qflange = bf * tf * (yJxn + tf / 2);
+    const Qweb    = bw / 2 * (yJxn * yJxn - yStar * yStar);
+    Q = Qflange + Qweb;
+    t = bw;
+  }
+  return V * Q / (I * t);   // Pa
+}
+
+/* ── Main update ── */
+function update() {
+  const V  = +$('V').value  * 1e3;        // N
+  const bf = +$('bf').value * 1e-3;       // m
+  const tf = +$('tf').value * 1e-3;
+  const bw = +$('bw').value * 1e-3;
+  const hw = +$('hw').value * 1e-3;
+
+  const sec = computeSection(bf, tf, bw, hw);
+  const { H, A, ybar, I, yJxn, yTop, yBottom } = sec;
+
+  // Clamp & update y slider
+  const ySlider   = $('y');
+  ySlider.min     = (yBottom * 1000).toFixed(0);
+  ySlider.max     = (yTop    * 1000).toFixed(0);
+  const yStarMm   = Math.max(yBottom * 1000, Math.min(yTop * 1000, +ySlider.value));
+  ySlider.value   = yStarMm;
+  const yStar     = yStarMm / 1000;  // m
+
+  // Label updates
+  $('Vval').textContent  = $('V').value  + ' kN';
+  $('bfval').textContent = $('bf').value + ' mm';
+  $('tfval').textContent = $('tf').value + ' mm';
+  $('bwval').textContent = $('bw').value + ' mm';
+  $('hwval').textContent = $('hw').value + ' mm';
+  $('yval').textContent  = yStarMm.toFixed(0) + ' mm';
+
+  // Stresses (MPa)
+  const inFlange = yStar >= yJxn;
+  const tauY     = tauAt(V, bf, tf, bw, hw, yStar, sec) / 1e6;
+  const tauMax   = tauAt(V, bf, tf, bw, hw, 0,     sec) / 1e6;
+  const tauJxnW  = tauAt(V, bf, tf, bw, hw, yJxn - 1e-9, sec) / 1e6;
+  const tauJxnF  = tauAt(V, bf, tf, bw, hw, yJxn + 1e-9, sec) / 1e6;
+
+  $('tau-y').textContent         = tauY.toFixed(3);
+  $('tau-max').textContent       = tauMax.toFixed(3);
+  $('tau-jxn-web').textContent   = tauJxnW.toFixed(3);
+  $('tau-jxn-flange').textContent = tauJxnF.toFixed(3);
+
+  // Section props (mm units for display)
+  const I_mm4  = I   * 1e12;
+  const A_mm2  = A   * 1e6;
+  const Q_na   = (bf * tf * (yJxn + tf / 2) + bw / 2 * yJxn * yJxn) * 1e9;  // mm³
+  const jump   = bf / bw;
+
+  $('I-val').textContent    = fmtSci(I_mm4);
+  $('A-val').textContent    = A_mm2.toFixed(0);
+  $('ybar-val').textContent = (ybar * 1000).toFixed(1);
+  $('Q-val').textContent    = fmtSci(Q_na);
+  $('yjxn-val').textContent = (yJxn * 1000).toFixed(1);
+  $('jump-val').textContent = jump.toFixed(1);
+
+  // Region tag
+  const tag = $('region-tag');
+  if (inFlange) {
+    tag.textContent = 'Region: Flange';
+    tag.className   = 'region-tag flange';
+  } else {
+    tag.textContent = 'Region: Web';
+    tag.className   = 'region-tag web';
+  }
+
+  drawChart(V, bf, tf, bw, hw, yStar, tauY, sec);
+  drawCrossSection(bf, tf, bw, hw, ybar * 1000, yStarMm, yJxn * 1000, yTop * 1000, yBottom * 1000);
+}
+
+function fmtSci(v) {
+  if (v === 0) return '0';
+  const e = Math.floor(Math.log10(Math.abs(v)));
+  const c = (v / 10**e).toFixed(2);
+  const sup = n => String(n).split('').map(ch => ({'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','-':'⁻'}[ch]||ch)).join('');
+  return `${c}×10${sup(e)}`;
+}
+
+/* ── Chart ── */
+function drawChart(V, bf, tf, bw, hw, yStar, tauY_MPa, sec) {
+  const { yJxn, yTop, yBottom } = sec;
+
+  // Web points: from yBottom up to junction (inclusive)
+  const NW = 50;
+  const webData = [];
+  for (let i = 0; i <= NW; i++) {
+    const y = yBottom + (i / NW) * (yJxn - yBottom);
+    webData.push({ x: tauAt(V, bf, tf, bw, hw, y, sec) / 1e6, y: y * 1000 });
+  }
+
+  // Flange points: from junction up to yTop (inclusive)
+  const NF = 25;
+  const flangeData = [];
+  for (let i = 0; i <= NF; i++) {
+    const y = yJxn + (i / NF) * (yTop - yJxn);
+    flangeData.push({ x: tauAt(V, bf, tf, bw, hw, y, sec) / 1e6, y: y * 1000 });
+  }
+
+  const allTaus = [...webData, ...flangeData].map(p => p.x);
+  const maxTau  = Math.max(...allTaus) * 1.2 || 1;
+  const yMinMm  = yBottom * 1000 * 1.04;
+  const yMaxMm  = yTop    * 1000 * 1.04;
+  const yJxnMm  = yJxn   * 1000;
+
+  if (chart) chart.destroy();
+  chart = new Chart($('distChart'), {
+    type: 'scatter',
+    data: {
+      datasets: [
+        // Web stress curve
+        {
+          label: 'Web τ',
+          data: webData,
+          borderColor: '#3266ad',
+          backgroundColor: 'rgba(50,102,173,0.08)',
+          showLine: true,
+          tension: 0.35,
+          pointRadius: 0,
+          borderWidth: 2.5,
+          fill: { target: { value: 0 }, above: 'rgba(50,102,173,0.08)', below: 'rgba(50,102,173,0.08)' }
+        },
+        // Flange stress curve
+        {
+          label: 'Flange τ',
+          data: flangeData,
+          borderColor: '#94b4d4',
+          backgroundColor: 'rgba(148,180,212,0.07)',
+          showLine: true,
+          tension: 0.2,
+          pointRadius: 0,
+          borderWidth: 2,
+          fill: { target: { value: 0 }, above: 'rgba(148,180,212,0.07)', below: 'rgba(148,180,212,0.07)' }
+        },
+        // Selected point
+        {
+          label: 'τ at y*',
+          data: [{ x: tauY_MPa, y: yStar * 1000 }],
+          borderColor: '#e67e22',
+          backgroundColor: '#e67e22',
+          pointRadius: 7,
+          pointHoverRadius: 9,
+          showLine: false
+        },
+        // N.A. reference line
+        {
+          label: 'N.A.',
+          data: [{ x: 0, y: 0 }, { x: maxTau, y: 0 }],
+          borderColor: 'rgba(80,80,80,0.45)',
+          borderWidth: 1,
+          borderDash: [5, 4],
+          pointRadius: 0,
+          showLine: true
+        },
+        // Junction reference line
+        {
+          label: 'Junction',
+          data: [{ x: 0, y: yJxnMm }, { x: maxTau, y: yJxnMm }],
+          borderColor: 'rgba(80,80,80,0.25)',
+          borderWidth: 1,
+          borderDash: [3, 4],
+          pointRadius: 0,
+          showLine: true
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          filter: item => item.datasetIndex < 3,
+          callbacks: {
+            label: ctx => ` τ = ${ctx.parsed.x.toFixed(3)} MPa  |  y* = ${ctx.parsed.y.toFixed(1)} mm`
+          }
+        }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: 'τ (MPa)', font: { size: 12 } },
+          min: 0,
+          max: maxTau,
+          grid: { color: 'rgba(128,128,128,0.12)' },
+          ticks: { maxTicksLimit: 6 }
+        },
+        y: {
+          title: { display: true, text: 'y* from N.A. (mm)', font: { size: 12 } },
+          min: yMinMm,
+          max: yMaxMm,
+          grid: { color: 'rgba(128,128,128,0.12)' },
+          ticks: { maxTicksLimit: 8 }
+        }
+      }
+    }
+  });
+}
+
+/* ── Cross-section SVG ── */
+function drawCrossSection(bf_mm, tf_mm, bw_mm, hw_mm, ybar_mm, yStarMm, yJxnMm, yTopMm, yBottomMm) {
+  const H_mm   = hw_mm + tf_mm;
+  const svgW   = 240, svgH = 320;
+  const cx     = svgW / 2;
+
+  // Scale to fit in 170 × 245 px
+  const ppm  = Math.min(165 / bf_mm, 240 / H_mm);   // px per mm
+  const dBf  = bf_mm  * ppm;
+  const dTf  = tf_mm  * ppm;
+  const dBw  = bw_mm  * ppm;
+  const dHw  = hw_mm  * ppm;
+  const dH   = dTf + dHw;
+
+  // Top of section in SVG coords (centred vertically, leaving ~30px top margin for label)
+  const topY  = (svgH - dH) / 2;
+  const botY  = topY  + dH;
+  const jxnY  = topY  + dTf;          // junction SVG y
+  const naY   = botY  - ybar_mm * ppm; // N.A. SVG y
+
+  // y* marker
+  const markerY = Math.max(topY + 1, Math.min(botY - 1, naY - yStarMm * ppm));
+
+  // Shape corners
+  const fl = cx - dBf / 2,  fr = cx + dBf / 2;
+  const wl = cx - dBw / 2,  wr = cx + dBw / 2;
+
+  // Determine which region is highlighted
+  const inFlange = yStarMm >= yJxnMm;
+
+  // Build gradient-like coloring: flange (lighter) vs web (slightly deeper)
+  const flangeCol = 'rgba(50,102,173,0.10)';
+  const webCol    = 'rgba(50,102,173,0.16)';
+
+  // Area above y* is highlighted differently
+  const hlCol = 'rgba(50,102,173,0.28)';
+
+  // Build the T outline path
+  const tPath = `M${fl},${topY} H${fr} V${jxnY} H${wr} V${botY} H${wl} V${jxnY} H${fl} Z`;
+
+  // Highlighted sub-region (area above y* = A')
+  let highlight = '';
+  if (inFlange) {
+    // Highlight: flange above markerY
+    highlight = `<rect x="${fl}" y="${topY}" width="${dBf}" height="${markerY - topY}"
+      fill="${hlCol}" rx="0"/>`;
+  } else {
+    // Highlight: entire flange + web above markerY
+    highlight = `
+      <rect x="${fl}" y="${topY}" width="${dBf}" height="${dTf}" fill="${hlCol}"/>
+      <rect x="${wl}" y="${jxnY}" width="${dBw}" height="${Math.max(0, markerY - jxnY)}" fill="${hlCol}"/>`;
+  }
+
+  // Dimension tick lines (small horizontal bars for t_f and h_w on left)
+  const tfMid  = topY + dTf / 2;
+  const hwMid  = jxnY + dHw / 2;
+  const dimX   = fl - 18;
+
+  // Rotated text helper: place vertical label
+  function vText(x, y, text, fill = '#777') {
+    return `<text x="${x}" y="${y}" font-size="10" fill="${fill}" text-anchor="middle"
+      transform="rotate(-90,${x},${y})">${text}</text>`;
+  }
+
+  const svg = `
+    ${highlight}
+    <path d="${tPath}" fill="${flangeCol}" stroke="#3266ad" stroke-width="1.5" stroke-linejoin="miter"/>
+
+    <!-- Junction dashed line -->
+    <line x1="${fl - 4}" y1="${jxnY}" x2="${fr + 4}" y2="${jxnY}"
+      stroke="rgba(100,100,100,0.35)" stroke-width="1" stroke-dasharray="4,3"/>
+
+    <!-- N.A. line -->
+    <line x1="${fl - 14}" y1="${naY}" x2="${fr + 20}" y2="${naY}"
+      stroke="#888" stroke-width="1" stroke-dasharray="5,3"/>
+    <text x="${fr + 23}" y="${naY + 4}" font-size="10" fill="#777">N.A.</text>
+    <text x="${fr + 23}" y="${naY + 15}" font-size="10" fill="#aaa">ȳ=${ybar_mm.toFixed(0)}mm</text>
+
+    <!-- y* marker -->
+    <line x1="${inFlange ? fl - 6 : wl - 10}" y1="${markerY}"
+          x2="${inFlange ? fr + 6 : wr + 10}" y2="${markerY}"
+      stroke="#e67e22" stroke-width="2"/>
+    <circle cx="${cx}" cy="${markerY}" r="4.5" fill="#e67e22"/>
+    <text x="${inFlange ? fr + 10 : wr + 13}" y="${markerY + 4}"
+      font-size="10" fill="#e67e22" font-weight="600">y*</text>
+
+    <!-- Dimension labels -->
+    <text x="${cx}" y="${topY - 9}" font-size="11" fill="#555" text-anchor="middle">
+      b_f = ${bf_mm} mm</text>
+    <text x="${cx}" y="${botY + 14}" font-size="11" fill="#555" text-anchor="middle">
+      b_w = ${bw_mm} mm</text>
+
+    <!-- t_f and h_w vertical labels -->
+    <line x1="${fl - 6}" y1="${topY}" x2="${fl - 14}" y2="${topY}" stroke="#bbb" stroke-width="0.8"/>
+    <line x1="${fl - 6}" y1="${jxnY}" x2="${fl - 14}" y2="${jxnY}" stroke="#bbb" stroke-width="0.8"/>
+    <line x1="${fl - 10}" y1="${topY}" x2="${fl - 10}" y2="${jxnY}" stroke="#bbb" stroke-width="0.8"/>
+    ${vText(fl - 18, tfMid, 't_f=' + tf_mm)}
+
+    <line x1="${wl - 6}" y1="${jxnY}" x2="${wl - 14}" y2="${jxnY}" stroke="#bbb" stroke-width="0.8"/>
+    <line x1="${wl - 6}" y1="${botY}" x2="${wl - 14}" y2="${botY}" stroke="#bbb" stroke-width="0.8"/>
+    <line x1="${wl - 10}" y1="${jxnY}" x2="${wl - 10}" y2="${botY}" stroke="#bbb" stroke-width="0.8"/>
+    ${vText(wl - 18, hwMid, 'h_w=' + hw_mm)}
+  `;
+
+  $('crossSec').innerHTML = svg;
+}
+
+/* ── Wire up sliders ── */
+['V','bf','tf','bw','hw','y'].forEach(id => $(id).addEventListener('input', update));
+update();
+</script>
+</body>
+</html>

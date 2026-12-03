@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A36 Steel — Uniaxial Tensile Test Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    background: #060b16;
+    color: #c8d8ec;
+    min-height: 100vh;
+    padding: 14px;
+  }
+
+  .header { text-align: center; margin-bottom: 12px; }
+  .header h1 { font-size: 18px; font-weight: 700; letter-spacing: 3px; color: #e2e8f0; }
+  .header .subtitle { font-size: 10px; color: #4a6580; margin-top: 3px; letter-spacing: 2px; }
+
+  .readouts { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; justify-content: center; }
+  .readout-box {
+    background: rgba(12,21,32,0.85); border: 1px solid rgba(100,140,180,0.12);
+    border-radius: 6px; padding: 5px 13px; text-align: center; min-width: 105px;
+  }
+  .readout-label { font-size: 9px; letter-spacing: 1.5px; }
+  .readout-value { font-size: 13px; font-weight: 500; }
+
+  #phaseBox { border-radius: 6px; padding: 5px 16px; text-align: center; min-width: 145px; }
+  #phaseLabel { font-size: 9px; letter-spacing: 2px; }
+  #phaseValue { font-size: 14px; font-weight: 700; }
+
+  .canvas-wrap {
+    border-radius: 8px; padding: 4px; margin-bottom: 8px;
+    border: 1px solid rgba(100,140,180,0.1);
+  }
+  #curveWrap { background: #f0f4f2; }
+  #specimenWrap { background: rgba(12,21,32,0.7); margin-bottom: 10px; }
+  .canvas-title { font-size: 9px; color: #4a6580; letter-spacing: 2px; text-align: center; margin-top: 2px; }
+  canvas { width: 100%; display: block; }
+  #curveCanvas { height: 280px; }
+  #specimenCanvas { height: 130px; }
+
+  .controls {
+    background: rgba(12,21,32,0.7); border-radius: 8px; padding: 10px 14px;
+    border: 1px solid rgba(100,140,180,0.1);
+  }
+  .slider-header { display: flex; justify-content: space-between; margin-bottom: 3px; }
+  .slider-header span { font-size: 9px; color: #4a6580; letter-spacing: 2px; }
+  #strainSlider {
+    width: 100%; height: 6px; -webkit-appearance: none; appearance: none;
+    background: linear-gradient(90deg, #0d9488, #f59e0b 8%, #65a30d 50%, #15803d 85%, #dc2626);
+    border-radius: 3px; outline: none; cursor: pointer; margin-bottom: 8px;
+  }
+  #strainSlider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: #e2e8f0; border: 2px solid #0d9488; cursor: pointer;
+  }
+  #strainSlider::-moz-range-thumb {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #e2e8f0; border: 2px solid #0d9488; cursor: pointer;
+  }
+  #strainSlider:disabled { cursor: not-allowed; opacity: 0.5; }
+
+  .btn-row { display: flex; gap: 7px; flex-wrap: wrap; justify-content: center; align-items: center; }
+  .btn {
+    border: 1px solid; border-radius: 5px; padding: 5px 13px; font-size: 11px;
+    font-family: 'JetBrains Mono', monospace; font-weight: 600; cursor: pointer;
+    letter-spacing: 1px; transition: all 0.15s; min-width: 75px; background: transparent;
+  }
+  .btn:hover { filter: brightness(1.2); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .btn-play { background: rgba(13,148,136,0.15); border-color: #0d9488; color: #0d9488; }
+  .btn-play.active { background: rgba(220,38,38,0.15); border-color: #dc2626; color: #dc2626; }
+  .btn-unload { background: rgba(124,58,237,0.12); border-color: #7c3aed; color: #7c3aed; }
+  .btn-reset { background: rgba(245,158,11,0.1); border-color: #f59e0b; color: #f59e0b; }
+  .speed-group { display: flex; align-items: center; gap: 4px; margin-left: 4px; }
+  .speed-label { font-size: 9px; color: #4a6580; margin-right: 2px; }
+  .btn-speed {
+    border: 1px solid rgba(100,140,180,0.15); border-radius: 5px; padding: 3px 7px;
+    font-size: 10px; font-family: 'JetBrains Mono', monospace; font-weight: 600;
+    cursor: pointer; background: transparent; color: #4a6580; min-width: 0; letter-spacing: 0;
+    transition: all 0.15s;
+  }
+  .btn-speed.active { background: rgba(13,148,136,0.2); border-color: #0d9488; color: #0d9488; }
+  .instructions { margin-top: 8px; font-size: 9px; color: #2e4560; text-align: center; line-height: 1.7; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>A36 STEEL — UNIAXIAL TENSILE TEST</h1>
+  <div class="subtitle">ASTM A36 &nbsp;•&nbsp; E = 200 GPa &nbsp;•&nbsp; σ_Y = 260 MPa &nbsp;•&nbsp; σ_u = 430 MPa &nbsp;•&nbsp; σ_f = 340 MPa</div>
+</div>
+
+<div class="readouts">
+  <div id="phaseBox" class="readout-box">
+    <div id="phaseLabel" class="readout-label">PHASE</div>
+    <div id="phaseValue" class="readout-value">ELASTIC</div>
+  </div>
+  <div class="readout-box">
+    <div class="readout-label" style="color:rgba(13,148,136,0.5)">STRAIN (ε)</div>
+    <div id="strainVal" class="readout-value" style="color:#0d9488">0.000 %</div>
+  </div>
+  <div class="readout-box">
+    <div class="readout-label" style="color:rgba(245,158,11,0.5)">STRESS (σ)</div>
+    <div id="stressVal" class="readout-value" style="color:#f59e0b">0.0 MPa</div>
+  </div>
+  <div class="readout-box">
+    <div class="readout-label" style="color:rgba(124,58,237,0.5)">PERM. SET (ε_p)</div>
+    <div id="permSetVal" class="readout-value" style="color:#7c3aed">—</div>
+  </div>
+  <div class="readout-box">
+    <div class="readout-label" style="color:rgba(239,68,68,0.5)">E_eff (GPa)</div>
+    <div id="eEffVal" class="readout-value" style="color:#ef4444">200.0</div>
+  </div>
+</div>
+
+<div id="curveWrap" class="canvas-wrap">
+  <canvas id="curveCanvas"></canvas>
+</div>
+
+<div id="specimenWrap" class="canvas-wrap">
+  <div class="canvas-title">TEST SPECIMEN</div>
+  <canvas id="specimenCanvas"></canvas>
+</div>
+
+<div class="controls">
+  <div style="margin-bottom:8px">
+    <div class="slider-header">
+      <span>DISPLACEMENT CONTROL</span>
+      <span>0% ——— 25%</span>
+    </div>
+    <input type="range" id="strainSlider" min="0" max="0.25" step="0.00005" value="0">
+  </div>
+  <div class="btn-row">
+    <button id="btnPlay" class="btn btn-play">▶ PLAY</button>
+    <button id="btnUnload" class="btn btn-unload">⤵ UNLOAD</button>
+    <button id="btnReset" class="btn btn-reset">↺ RESET</button>
+    <div class="speed-group">
+      <span class="speed-label">SPEED</span>
+      <button class="btn-speed" data-speed="0.5">0.5×</button>
+      <button class="btn-speed active" data-speed="1">1×</button>
+      <button class="btn-speed" data-speed="2">2×</button>
+      <button class="btn-speed" data-speed="4">4×</button>
+    </div>
+  </div>
+  <div class="instructions">
+    Drag the slider or press Play to load. Press Unload in the plastic region to observe elastic recovery and permanent set.
+    <br>In the necking region, damage accumulation degrades the unloading modulus (E_d &lt; E), resulting in a shallower slope and larger permanent set.
+  </div>
+</div>
+
+<script>
+// ── A36 Steel Material Model ──────────────────────────────────────────
+const MAT = {
+  E: 200000, sigmaY: 260, sigmaPl: 245, sigmaU: 430, sigmaF: 340,
+  epsY: 0.0013, epsPlat: 0.018, epsU: 0.15, epsF: 0.25,
+};
+
+function getStress(eps) {
+  if (eps <= MAT.epsY) return MAT.E * eps;
+  if (eps <= MAT.epsPlat) {
+    const t = (eps - MAT.epsY) / (MAT.epsPlat - MAT.epsY);
+    if (t < 0.08) return MAT.sigmaY - (MAT.sigmaY - MAT.sigmaPl) * (t / 0.08);
+    return MAT.sigmaPl;
+  }
+  if (eps <= MAT.epsU) {
+    const t = (eps - MAT.epsPlat) / (MAT.epsU - MAT.epsPlat);
+    return MAT.sigmaPl + (MAT.sigmaU - MAT.sigmaPl) * (1 - Math.pow(1 - t, 2.2));
+  }
+  if (eps <= MAT.epsF) {
+    const t = (eps - MAT.epsU) / (MAT.epsF - MAT.epsU);
+    return MAT.sigmaU - (MAT.sigmaU - MAT.sigmaF) * Math.pow(t, 1.6);
+  }
+  return 0;
+}
+
+function getPhase(eps, frac) {
+  if (frac) return "RUPTURED";
+  if (eps <= MAT.epsY) return "ELASTIC";
+  if (eps <= MAT.epsPlat) return "YIELDING";
+  if (eps <= MAT.epsU) return "STRAIN HARDENING";
+  if (eps <= MAT.epsF) return "NECKING";
+  return "RUPTURED";
+}
+
+// Degraded elastic modulus due to damage accumulation
+// D = damage parameter, grows during necking: E_d = E * (1 - D)
+function getDamage(eps) {
+  if (eps <= MAT.epsU) return 0;
+  const t = (eps - MAT.epsU) / (MAT.epsF - MAT.epsU);
+  return 0.45 * Math.pow(Math.min(t, 1), 1.2); // max 45% stiffness loss at fracture
+}
+
+function getEffectiveModulus(eps) {
+  return MAT.E * (1 - getDamage(eps));
+}
+
+const PHASE_COLORS = {
+  "ELASTIC":"#0d9488","YIELDING":"#f59e0b","STRAIN HARDENING":"#65a30d",
+  "NECKING":"#15803d","RUPTURED":"#9f1239"
+};
+const PHASE_FILLS = {
+  "ELASTIC":["rgba(13,148,136,0.85)","rgba(13,148,136,0.55)"],
+  "YIELDING":["rgba(245,158,11,0.85)","rgba(245,158,11,0.50)"],
+  "STRAIN HARDENING":["rgba(180,200,40,0.55)","rgba(50,140,60,0.65)"],
+  "NECKING":["rgba(40,140,70,0.65)","rgba(21,128,61,0.75)"],
+};
+
+// Pre-generate curve
+const fullCurve = [];
+for (let i = 0; i <= 1000; i++) {
+  const eps = (i / 1000) * MAT.epsF;
+  fullCurve.push({ eps, sigma: getStress(eps) });
+}
+
+// ── State ─────────────────────────────────────────────────────────────
+let state = {
+  strain: 0, isLoading: true, fractured: false,
+  permanentSet: 0, unloadOriginStrain: 0, unloadOriginStress: 0,
+  maxReachedStrain: 0, animating: false, animSpeed: 1, unloadModulus: MAT.E,
+};
+let animId = null;
+
+// ── DOM refs ──────────────────────────────────────────────────────────
+const curveCanvas = document.getElementById("curveCanvas");
+const specCanvas  = document.getElementById("specimenCanvas");
+const slider      = document.getElementById("strainSlider");
+const btnPlay     = document.getElementById("btnPlay");
+const btnUnload   = document.getElementById("btnUnload");
+const btnReset    = document.getElementById("btnReset");
+const speedBtns   = document.querySelectorAll(".btn-speed");
+
+// ── Helpers ───────────────────────────────────────────────────────────
+function updateUI() {
+  const s = state;
+  const phase = getPhase(s.isLoading ? s.strain : s.maxReachedStrain, s.fractured);
+  const col = PHASE_COLORS[phase];
+
+  const curStress = s.fractured ? 0 :
+    (s.isLoading ? getStress(s.strain) :
+      Math.max(0, s.unloadOriginStress * (1 - (s.unloadOriginStrain - s.strain) / (s.unloadOriginStrain - s.permanentSet))));
+
+  // Effective modulus display: show current E_eff based on max strain reached
+  const displayEps = s.isLoading ? s.strain : s.maxReachedStrain;
+  const eEff = getEffectiveModulus(displayEps);
+
+  // Phase box
+  const pb = document.getElementById("phaseBox");
+  pb.style.background = col + "15";
+  pb.style.border = `1.5px solid ${col}55`;
+  document.getElementById("phaseLabel").style.color = col + "99";
+  document.getElementById("phaseValue").style.color = col;
+  document.getElementById("phaseValue").textContent = phase;
+
+  // Values
+  document.getElementById("strainVal").textContent = (s.strain * 100).toFixed(3) + " %";
+  document.getElementById("stressVal").textContent = curStress.toFixed(1) + " MPa";
+  document.getElementById("permSetVal").textContent = s.permanentSet > 0.0003 ? (s.permanentSet * 100).toFixed(3) + " %" : "—";
+  const eEffEl = document.getElementById("eEffVal");
+  eEffEl.textContent = (eEff / 1000).toFixed(1);
+  eEffEl.style.color = eEff < MAT.E * 0.99 ? "#ef4444" : "#0d9488";
+
+  slider.value = s.strain;
+  slider.disabled = s.fractured;
+
+  // Buttons
+  btnPlay.textContent = s.animating ? "⏸ PAUSE" : "▶ PLAY";
+  btnPlay.className = "btn btn-play" + (s.animating ? " active" : "");
+  btnPlay.disabled = s.fractured;
+  btnUnload.textContent = s.isLoading ? "⤵ UNLOAD" : "⤴ RELOAD";
+  btnUnload.disabled = s.fractured || s.animating;
+
+  drawCurve();
+  drawSpecimen();
+}
+
+// ── Draw Curve ────────────────────────────────────────────────────────
+function drawCurve() {
+  const canvas = curveCanvas;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+  const W = rect.width, H = rect.height;
+  const pad = { top: 28, right: 30, bottom: 50, left: 68 };
+  const gW = W - pad.left - pad.right;
+  const gH = H - pad.top - pad.bottom;
+  const maxEps = 0.28, maxSig = 520;
+  const toX = e => pad.left + (e / maxEps) * gW;
+  const toY = s => pad.top + gH - (s / maxSig) * gH;
+
+  const s = state;
+  const phase = getPhase(s.isLoading ? s.strain : s.maxReachedStrain, s.fractured);
+  const displayMax = s.isLoading ? s.strain : s.maxReachedStrain;
+
+  // Background
+  ctx.fillStyle = "#f0f4f2";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "rgba(220,200,180,0.15)";
+  ctx.fillRect(toX(MAT.epsF), pad.top, W - toX(MAT.epsF), gH);
+
+  // Phase boundaries
+  ctx.strokeStyle = "rgba(0,0,0,0.06)"; ctx.lineWidth = 1;
+  [MAT.epsY, MAT.epsPlat, MAT.epsU, MAT.epsF].forEach(e => {
+    ctx.beginPath(); ctx.moveTo(toX(e), pad.top); ctx.lineTo(toX(e), pad.top + gH); ctx.stroke();
+  });
+
+  // Filled regions
+  const ranges = [
+    { start:0, end:MAT.epsY, f:PHASE_FILLS["ELASTIC"] },
+    { start:MAT.epsY, end:MAT.epsPlat, f:PHASE_FILLS["YIELDING"] },
+    { start:MAT.epsPlat, end:MAT.epsU, f:PHASE_FILLS["STRAIN HARDENING"] },
+    { start:MAT.epsU, end:MAT.epsF, f:PHASE_FILLS["NECKING"] },
+  ];
+  ranges.forEach(r => {
+    const rEnd = Math.min(r.end, displayMax);
+    if (rEnd <= r.start) return;
+    const grad = ctx.createLinearGradient(toX(r.start), 0, toX(rEnd), 0);
+    grad.addColorStop(0, r.f[0]); grad.addColorStop(1, r.f[1]);
+    ctx.beginPath();
+    ctx.moveTo(toX(r.start), toY(0));
+    fullCurve.forEach(p => { if (p.eps >= r.start && p.eps <= rEnd) ctx.lineTo(toX(p.eps), toY(p.sigma)); });
+    if (r.start === MAT.epsU && s.fractured) {
+      ctx.lineTo(toX(MAT.epsF), toY(getStress(MAT.epsF - 0.0001)));
+      ctx.lineTo(toX(MAT.epsF), toY(0));
+    } else ctx.lineTo(toX(rEnd), toY(0));
+    ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
+  });
+
+  // Dimmed full curve
+  ctx.beginPath(); ctx.strokeStyle = "rgba(50,100,80,0.16)"; ctx.lineWidth = 2.5;
+  fullCurve.forEach((p, i) => i === 0 ? ctx.moveTo(toX(p.eps), toY(p.sigma)) : ctx.lineTo(toX(p.eps), toY(p.sigma)));
+  ctx.lineTo(toX(MAT.epsF), toY(0)); ctx.stroke();
+
+  // Bright traversed curve
+  ctx.beginPath(); ctx.lineWidth = 3; ctx.strokeStyle = "#1a3a30";
+  let started = false;
+  fullCurve.forEach(p => {
+    if (p.eps > displayMax) return;
+    if (!started) { ctx.moveTo(toX(p.eps), toY(p.sigma)); started = true; }
+    else ctx.lineTo(toX(p.eps), toY(p.sigma));
+  });
+  ctx.stroke();
+
+  if (s.fractured) {
+    ctx.beginPath(); ctx.strokeStyle = "#1a3a30"; ctx.lineWidth = 3;
+    ctx.moveTo(toX(MAT.epsF), toY(getStress(MAT.epsF - 0.0001)));
+    ctx.lineTo(toX(MAT.epsF), toY(0)); ctx.stroke();
+  }
+
+  // Stress lines
+  [{s:MAT.sigmaPl,l:"σ_pl"},{s:MAT.sigmaY,l:"σ_Y"},{s:MAT.sigmaF,l:"σ_f"},{s:MAT.sigmaU,l:"σ_u"}].forEach(({s:sv,l}) => {
+    ctx.setLineDash([5,5]); ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(pad.left, toY(sv)); ctx.lineTo(pad.left + gW, toY(sv)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(0,0,0,0.60)"; ctx.font = "italic 13px Georgia, serif"; ctx.textAlign = "right";
+    ctx.fillText(l, pad.left - 8, toY(sv) + 5);
+  });
+
+  // Key points
+  [{eps:MAT.epsY,sigma:MAT.sigmaY},{eps:MAT.epsPlat,sigma:MAT.sigmaPl},{eps:MAT.epsU,sigma:MAT.sigmaU},{eps:MAT.epsF,sigma:MAT.sigmaF}].forEach(p => {
+    if (p.eps <= displayMax || s.fractured) {
+      ctx.beginPath(); ctx.arc(toX(p.eps), toY(p.sigma), 5, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff"; ctx.fill();
+      ctx.strokeStyle = "#1a3a30"; ctx.lineWidth = 2; ctx.stroke();
+    }
+  });
+
+  // Axes
+  ctx.setLineDash([]); ctx.strokeStyle = "rgba(0,0,0,0.45)"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(pad.left, pad.top - 10); ctx.lineTo(pad.left, pad.top + gH);
+  ctx.lineTo(pad.left + gW + 10, pad.top + gH); ctx.stroke();
+  ctx.fillStyle = "rgba(0,0,0,0.45)";
+  ctx.beginPath(); ctx.moveTo(pad.left, pad.top - 14); ctx.lineTo(pad.left - 5, pad.top - 4); ctx.lineTo(pad.left + 5, pad.top - 4); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(pad.left + gW + 14, pad.top + gH); ctx.lineTo(pad.left + gW + 4, pad.top + gH - 5); ctx.lineTo(pad.left + gW + 4, pad.top + gH + 5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.font = "italic 16px Georgia, serif"; ctx.textAlign = "center";
+  ctx.fillText("σ", pad.left - 3, pad.top - 20);
+  ctx.fillText("ε", pad.left + gW + 22, pad.top + gH + 6);
+
+  // Ticks
+  ctx.font = "11px 'JetBrains Mono', monospace"; ctx.fillStyle = "rgba(0,0,0,0.30)";
+  ctx.strokeStyle = "rgba(0,0,0,0.25)"; ctx.lineWidth = 1; ctx.textAlign = "center";
+  for (let e = 0.05; e <= maxEps; e += 0.05) {
+    ctx.beginPath(); ctx.moveTo(toX(e), pad.top + gH); ctx.lineTo(toX(e), pad.top + gH + 5); ctx.stroke();
+    ctx.fillText((e * 100).toFixed(0) + "%", toX(e), pad.top + gH + 18);
+  }
+  ctx.textAlign = "right";
+  for (let sv = 100; sv <= maxSig; sv += 100) {
+    ctx.beginPath(); ctx.moveTo(pad.left - 4, toY(sv)); ctx.lineTo(pad.left, toY(sv)); ctx.stroke();
+    ctx.fillText(sv.toFixed(0), pad.left - 10, toY(sv) + 4);
+  }
+
+  // Unloading path
+  if (!s.isLoading || s.permanentSet > 0) {
+    const isDegraded = s.unloadModulus < MAT.E * 0.99;
+
+    // Ghost line: original E slope (for comparison when degraded)
+    if (isDegraded) {
+      const origPermSet = Math.max(0, s.unloadOriginStrain - s.unloadOriginStress / MAT.E);
+      ctx.beginPath(); ctx.strokeStyle = "rgba(100,140,180,0.25)"; ctx.lineWidth = 1.5; ctx.setLineDash([4,4]);
+      ctx.moveTo(toX(s.unloadOriginStrain), toY(s.unloadOriginStress));
+      ctx.lineTo(toX(origPermSet), toY(0)); ctx.stroke(); ctx.setLineDash([]);
+      // Small "E" label on ghost line
+      const gMidX = (s.unloadOriginStrain + origPermSet) / 2;
+      const gMidSig = s.unloadOriginStress / 2;
+      ctx.fillStyle = "rgba(100,140,180,0.35)"; ctx.font = "italic 10px Georgia, serif"; ctx.textAlign = "center";
+      ctx.fillText("E", toX(gMidX) - 12, toY(gMidSig) - 4);
+    }
+
+    // Actual degraded unloading line
+    ctx.beginPath(); ctx.strokeStyle = "#7c3aed"; ctx.lineWidth = 2.5; ctx.setLineDash([8,4]);
+    ctx.moveTo(toX(s.unloadOriginStrain), toY(s.unloadOriginStress));
+    ctx.lineTo(toX(s.permanentSet), toY(0)); ctx.stroke(); ctx.setLineDash([]);
+
+    // E_d label on the unloading line
+    const uMidEps = (s.unloadOriginStrain + s.permanentSet) / 2;
+    const uMidSig = s.unloadOriginStress / 2;
+    ctx.fillStyle = "#7c3aed"; ctx.font = "bold 10px 'JetBrains Mono', monospace"; ctx.textAlign = "center";
+    const edLabel = isDegraded ? "E_d = " + (s.unloadModulus / 1000).toFixed(0) + " GPa" : "E = 200 GPa";
+    ctx.fillText(edLabel, toX(uMidEps) + 14, toY(uMidSig) + 14);
+
+    if (s.permanentSet > 0.0005) {
+      ctx.fillStyle = "#7c3aed";
+      ctx.beginPath(); ctx.arc(toX(s.permanentSet), toY(0), 5, 0, Math.PI * 2); ctx.fill();
+      const bY = toY(0) + 26;
+      ctx.strokeStyle = "#7c3aed"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(toX(0), bY - 4); ctx.lineTo(toX(0), bY);
+      ctx.lineTo(toX(s.permanentSet), bY); ctx.lineTo(toX(s.permanentSet), bY - 4); ctx.stroke();
+      ctx.font = "bold 10px 'JetBrains Mono', monospace"; ctx.textAlign = "center";
+      ctx.fillText("ε_p = " + (s.permanentSet * 100).toFixed(2) + "%", (toX(0) + toX(s.permanentSet)) / 2, bY + 14);
+    }
+  }
+
+  // Current point
+  const curSig = s.fractured ? 0 :
+    (s.isLoading ? getStress(s.strain) :
+      Math.max(0, s.unloadOriginStress * (1 - (s.unloadOriginStrain - s.strain) / (s.unloadOriginStrain - s.permanentSet))));
+
+  if (!s.fractured) {
+    ctx.setLineDash([3,3]); ctx.strokeStyle = "rgba(0,0,0,0.12)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(toX(s.strain), toY(curSig)); ctx.lineTo(toX(s.strain), toY(0)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(toX(s.strain), toY(curSig)); ctx.lineTo(pad.left, toY(curSig)); ctx.stroke();
+    ctx.setLineDash([]);
+    const gGrad = ctx.createRadialGradient(toX(s.strain), toY(curSig), 2, toX(s.strain), toY(curSig), 16);
+    gGrad.addColorStop(0, PHASE_COLORS[phase] + "55"); gGrad.addColorStop(1, "transparent");
+    ctx.beginPath(); ctx.arc(toX(s.strain), toY(curSig), 16, 0, Math.PI * 2); ctx.fillStyle = gGrad; ctx.fill();
+    ctx.beginPath(); ctx.arc(toX(s.strain), toY(curSig), 6, 0, Math.PI * 2);
+    ctx.fillStyle = PHASE_COLORS[phase]; ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+  } else {
+    const rx = toX(MAT.epsF), ry = toY(0);
+    ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.moveTo(rx - 9, ry - 9); ctx.lineTo(rx + 9, ry + 9); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(rx + 9, ry - 9); ctx.lineTo(rx - 9, ry + 9); ctx.stroke();
+  }
+}
+
+// ── Draw Specimen ─────────────────────────────────────────────────────
+function drawSpecimen() {
+  const canvas = specCanvas;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr);
+  const W = rect.width, H = rect.height;
+
+  ctx.fillStyle = "#0c1520"; ctx.fillRect(0, 0, W, H);
+
+  const s = state;
+  const phase = getPhase(s.isLoading ? s.strain : s.maxReachedStrain, s.fractured);
+  const currentEps = s.strain;
+  const cY = H / 2;
+  const gL0 = W * 0.50, gripW = W * 0.13, hH0 = 26;
+  const elong = gL0 * currentEps;
+  const gL = gL0 + elong;
+  const startX = (W - gL) / 2 - gripW;
+  const uniRed = Math.min(currentEps * 0.28, 0.14);
+  const lGE = startX + gripW;
+  const rGS = lGE + gL;
+
+  function drawGrip(x, w, dir) {
+    const g = ctx.createLinearGradient(0, cY - 38, 0, cY + 38);
+    g.addColorStop(0,"#2a3650"); g.addColorStop(0.3,"#455878");
+    g.addColorStop(0.5,"#556888"); g.addColorStop(0.7,"#455878"); g.addColorStop(1,"#2a3650");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.roundRect(x, cY - 38, w, 76, 4); ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,0.25)"; ctx.lineWidth = 1;
+    for (let i = 0; i < 7; i++) {
+      const ty = cY - 26 + i * 8.5;
+      const lx = dir > 0 ? x + w - 18 : x + 5;
+      ctx.beginPath(); ctx.moveTo(lx, ty); ctx.lineTo(lx + 13, ty); ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(150,180,210,0.12)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(x + 0.5, cY - 37.5, w - 1, 75, 4); ctx.stroke();
+  }
+
+  drawGrip(startX, gripW, 1);
+
+  // Force arrows
+  const pCol = PHASE_COLORS[phase];
+  if (!s.fractured && currentEps > 0) {
+    ctx.strokeStyle = pCol; ctx.fillStyle = pCol; ctx.lineWidth = 2.5;
+    const la = startX - 6;
+    ctx.beginPath(); ctx.moveTo(la, cY); ctx.lineTo(la - 28, cY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(la - 34, cY); ctx.lineTo(la - 22, cY - 7); ctx.lineTo(la - 22, cY + 7); ctx.closePath(); ctx.fill();
+    ctx.font = "bold 10px 'JetBrains Mono', monospace"; ctx.textAlign = "center";
+    ctx.fillText("F", la - 42, cY + 4);
+    const ra = rGS + gripW + 6;
+    ctx.beginPath(); ctx.moveTo(ra, cY); ctx.lineTo(ra + 28, cY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ra + 34, cY); ctx.lineTo(ra + 22, cY - 7); ctx.lineTo(ra + 22, cY + 7); ctx.closePath(); ctx.fill();
+    ctx.fillText("F", ra + 42, cY + 4);
+  }
+
+  if (!s.isLoading && !s.fractured) {
+    ctx.fillStyle = "#a78bfa"; ctx.font = "bold 11px 'JetBrains Mono', monospace"; ctx.textAlign = "center";
+    ctx.fillText("◄ UNLOADING ►", W / 2, cY - 50);
+  }
+
+  if (!s.fractured) {
+    const segs = 250;
+    for (let i = 0; i < segs; i++) {
+      const t = i / segs;
+      const x = lGE + t * gL;
+      const segW = gL / segs + 1;
+      let lr = uniRed;
+      if (currentEps > MAT.epsU) {
+        const nT = Math.min(1, (currentEps - MAT.epsU) / (MAT.epsF - MAT.epsU));
+        const nC = 0.52, dist = Math.abs(t - nC);
+        const nW = 0.15 - nT * 0.07;
+        if (dist < nW) lr += nT * 0.52 * Math.pow(Math.cos((dist / nW) * Math.PI / 2), 2);
+      }
+      const hH = hH0 * (1 - lr);
+      const sg = ctx.createLinearGradient(0, cY - hH, 0, cY + hH);
+      sg.addColorStop(0,"#556a80"); sg.addColorStop(0.15,"#7a90a8");
+      sg.addColorStop(0.4,"#95aabb"); sg.addColorStop(0.5,"#a0b4c5");
+      sg.addColorStop(0.6,"#95aabb"); sg.addColorStop(0.85,"#7a90a8"); sg.addColorStop(1,"#556a80");
+      ctx.fillStyle = sg;
+      ctx.fillRect(x, cY - hH, segW, hH * 2);
+    }
+    // Gauge markers
+    ctx.setLineDash([3,4]); ctx.strokeStyle = "rgba(180,210,240,0.25)"; ctx.lineWidth = 1;
+    [lGE, rGS].forEach(mx => { ctx.beginPath(); ctx.moveTo(mx, cY - 42); ctx.lineTo(mx, cY + 42); ctx.stroke(); });
+    ctx.setLineDash([]);
+    // Dimension
+    const dY = cY + 44;
+    ctx.strokeStyle = "rgba(180,210,240,0.3)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(lGE, dY); ctx.lineTo(rGS, dY); ctx.stroke();
+    [lGE, rGS].forEach(x => { ctx.beginPath(); ctx.moveTo(x, dY - 3); ctx.lineTo(x, dY + 3); ctx.stroke(); });
+    ctx.fillStyle = "rgba(180,210,240,0.55)"; ctx.font = "10px 'JetBrains Mono', monospace"; ctx.textAlign = "center";
+    ctx.fillText("L = " + (50 * (1 + currentEps)).toFixed(2) + " mm  (L₀ = 50 mm)", (lGE + rGS) / 2, dY + 15);
+    drawGrip(rGS, gripW, -1);
+  } else {
+    // Fractured
+    const nC = 0.52, fX = lGE + nC * gL, gapW = 16, segs = 120;
+    function drawHalf(tS, tE, oX) {
+      for (let i = 0; i < segs; i++) {
+        const t = tS + (i / segs) * (tE - tS);
+        const x = lGE + t * gL + oX;
+        const sW = ((tE - tS) * gL) / segs + 1;
+        const dist = Math.abs(t - nC), nW = 0.08;
+        let lr = 0.14;
+        if (dist < nW) lr += 0.52 * Math.pow(Math.cos((dist / nW) * Math.PI / 2), 2);
+        const hH = hH0 * (1 - lr);
+        const sg = ctx.createLinearGradient(0, cY - hH, 0, cY + hH);
+        sg.addColorStop(0,"#4a5e74"); sg.addColorStop(0.5,"#7888a0"); sg.addColorStop(1,"#4a5e74");
+        ctx.fillStyle = sg; ctx.fillRect(x, cY - hH, sW, hH * 2);
+      }
+    }
+    drawHalf(0, nC, 0); drawHalf(nC, 1, gapW);
+    const fH = hH0 * 0.38;
+    [fX, fX + gapW].forEach(fx => {
+      ctx.strokeStyle = "#ef4444"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(fx, cY - fH);
+      for (let y = cY - fH; y <= cY + fH; y += 2.5) ctx.lineTo(fx + (Math.random() - 0.5) * 7, y);
+      ctx.stroke();
+    });
+    drawGrip(rGS + gapW, gripW, -1);
+    ctx.fillStyle = "#ef4444"; ctx.font = "bold 12px 'JetBrains Mono', monospace"; ctx.textAlign = "center";
+    ctx.fillText("✕ FRACTURE", fX + gapW / 2, cY - 46);
+  }
+}
+
+// ── Animation Loop ────────────────────────────────────────────────────
+function startAnim() {
+  let lastTime = null;
+  function step(time) {
+    if (!state.animating || state.fractured) return;
+    if (lastTime !== null) {
+      const dt = (time - lastTime) / 1000;
+      const rate = 0.035 * state.animSpeed;
+      if (state.isLoading) {
+        state.strain += rate * dt;
+        if (state.strain >= MAT.epsF) { state.strain = MAT.epsF; state.fractured = true; state.animating = false; }
+      } else {
+        state.strain -= rate * dt;
+        if (state.strain <= state.permanentSet) { state.strain = state.permanentSet; state.animating = false; }
+      }
+      updateUI();
+    }
+    lastTime = time;
+    if (state.animating) animId = requestAnimationFrame(step);
+  }
+  animId = requestAnimationFrame(step);
+}
+
+// ── Event Handlers ────────────────────────────────────────────────────
+slider.addEventListener("input", e => {
+  if (state.fractured) return;
+  const val = parseFloat(e.target.value);
+  const s = state;
+  if (s.isLoading) {
+    if (val < s.strain && s.strain > MAT.epsY) {
+      const sig = getStress(s.strain);
+      const Ed = getEffectiveModulus(s.strain);
+      s.permanentSet = Math.max(0, s.strain - sig / Ed);
+      s.unloadOriginStrain = s.strain; s.unloadOriginStress = sig;
+      s.maxReachedStrain = s.strain; s.unloadModulus = Ed; s.isLoading = false; s.strain = val;
+    } else if (val < s.strain && s.strain <= MAT.epsY) {
+      s.strain = Math.max(0, val);
+    } else {
+      if (val >= MAT.epsF) { s.fractured = true; s.strain = MAT.epsF; }
+      else s.strain = val;
+    }
+  } else {
+    if (val > s.strain) { s.isLoading = true; s.strain = val; }
+    else s.strain = Math.max(s.permanentSet, val);
+  }
+  updateUI();
+});
+
+btnPlay.addEventListener("click", () => {
+  if (state.fractured) return;
+  state.animating = !state.animating;
+  if (state.animating) startAnim();
+  updateUI();
+});
+
+btnUnload.addEventListener("click", () => {
+  if (state.fractured || state.animating) return;
+  if (state.isLoading) {
+    const sig = getStress(state.strain);
+    const Ed = getEffectiveModulus(state.strain);
+    state.permanentSet = Math.max(0, state.strain - sig / Ed);
+    state.unloadOriginStrain = state.strain;
+    state.unloadOriginStress = sig;
+    state.maxReachedStrain = state.strain;
+    state.unloadModulus = Ed;
+    state.isLoading = false;
+  } else {
+    state.isLoading = true;
+  }
+  updateUI();
+});
+
+btnReset.addEventListener("click", () => {
+  if (animId) cancelAnimationFrame(animId);
+  state = {
+    strain:0, isLoading:true, fractured:false,
+    permanentSet:0, unloadOriginStrain:0, unloadOriginStress:0,
+    maxReachedStrain:0, animating:false, animSpeed: state.animSpeed, unloadModulus: MAT.E,
+  };
+  updateUI();
+});
+
+speedBtns.forEach(btn => {
+  btn.addEventListener("click", () => {
+    state.animSpeed = parseFloat(btn.dataset.speed);
+    speedBtns.forEach(b => b.classList.toggle("active", b === btn));
+  });
+});
+
+// Resize handler
+window.addEventListener("resize", () => updateUI());
+
+// ── Init ──────────────────────────────────────────────────────────────
+updateUI();
+</script>
+</body>
+</html>

@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Deep Drawing — Sheet Metal Forming Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600;700&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'IBM Plex Mono',monospace;background:#0b1120;color:#c0d0e8;min-height:100vh;padding:12px;overflow-x:hidden}
+  .header{text-align:center;margin-bottom:10px}
+  .header h1{font-family:'DM Sans',sans-serif;font-size:19px;font-weight:700;letter-spacing:3px;color:#e8edf4}
+  .header .sub{font-size:10px;color:#4a6585;margin-top:3px;letter-spacing:2px}
+  .readouts{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;justify-content:center}
+  .ro-box{background:rgba(12,22,38,.85);border:1px solid rgba(80,130,180,.12);border-radius:6px;padding:5px 14px;text-align:center;min-width:108px}
+  .ro-label{font-size:8.5px;letter-spacing:1.5px;opacity:.5}
+  .ro-val{font-size:13px;font-weight:500}
+  #phaseBox{border-radius:6px;padding:5px 16px;text-align:center;min-width:150px}
+  .cw{border-radius:8px;padding:4px;margin-bottom:8px;border:1px solid rgba(80,130,180,.1)}
+  #mainWrap{background:#eef1f5}
+  canvas{width:100%;display:block}
+  #mainCanvas{height:440px}
+  .controls{background:rgba(12,22,38,.7);border-radius:8px;padding:10px 14px;border:1px solid rgba(80,130,180,.1)}
+  .sr{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  .sr label{font-size:9px;color:#4a6585;letter-spacing:2px;min-width:120px}
+  input[type=range]{flex:1;height:6px;-webkit-appearance:none;appearance:none;border-radius:3px;outline:none;cursor:pointer}
+  #punchSlider{background:linear-gradient(90deg,#2563eb,#0ea5e9,#f59e0b,#ef4444)}
+  #punchSlider::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#e8edf4;border:2.5px solid #2563eb;cursor:pointer;box-shadow:0 0 6px rgba(37,99,235,.4)}
+  #punchSlider::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#e8edf4;border:2.5px solid #2563eb;cursor:pointer}
+  .br{display:flex;gap:7px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+  .b{border:1px solid;border-radius:5px;padding:5px 14px;font-size:11px;font-family:'IBM Plex Mono',monospace;font-weight:600;cursor:pointer;letter-spacing:1px;transition:all .15s;min-width:75px;background:0 0}
+  .b:hover{filter:brightness(1.2)}.b:disabled{opacity:.35;cursor:not-allowed}
+  .b-draw{background:rgba(14,165,233,.12);border-color:#0ea5e9;color:#0ea5e9}
+  .b-draw.act{background:rgba(239,68,68,.15);border-color:#ef4444;color:#ef4444}
+  .b-eject{background:rgba(16,185,129,.1);border-color:#10b981;color:#10b981}
+  .b-reset{background:rgba(245,158,11,.1);border-color:#f59e0b;color:#f59e0b}
+  .sg{display:flex;align-items:center;gap:4px;margin-left:6px}
+  .sl{font-size:9px;color:#4a6585}
+  .bs{border:1px solid rgba(80,130,180,.15);border-radius:5px;padding:3px 7px;font-size:10px;font-family:'IBM Plex Mono',monospace;font-weight:600;cursor:pointer;background:0 0;color:#4a6585;transition:all .15s}
+  .bs.act{background:rgba(14,165,233,.2);border-color:#0ea5e9;color:#0ea5e9}
+  .ins{margin-top:8px;font-size:8.5px;color:#2e4565;text-align:center;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>DEEP DRAWING — SHEET METAL FORMING</h1>
+  <div class="sub">ALUMINIUM 6061-T6 (bronze) &nbsp;•&nbsp; Blank = 120 mm &nbsp;•&nbsp; t = 1.2 mm &nbsp;•&nbsp; Punch = 50 mm &nbsp;•&nbsp; Die = 54 mm &nbsp;•&nbsp; Springback = 3.5%</div>
+</div>
+<div class="readouts">
+  <div id="phaseBox" class="ro-box"><div class="ro-label" style="color:#64748b">STAGE</div><div id="phaseVal" class="ro-val" style="color:#64748b">IDLE</div></div>
+  <div class="ro-box"><div class="ro-label" style="color:rgba(37,99,235,.6)">PUNCH DEPTH</div><div id="depthVal" class="ro-val" style="color:#2563eb">0.0 mm</div></div>
+  <div class="ro-box"><div class="ro-label" style="color:rgba(245,158,11,.6)">FORMED DEPTH</div><div id="formedVal" class="ro-val" style="color:#f59e0b">0.0 mm</div></div>
+  <div class="ro-box"><div class="ro-label" style="color:rgba(239,68,68,.6)">DRAW RATIO</div><div id="ratioVal" class="ro-val" style="color:#ef4444">0%</div></div>
+  <div class="ro-box"><div class="ro-label" style="color:rgba(16,185,129,.6)">SPRINGBACK</div><div id="springVal" class="ro-val" style="color:#10b981">—</div></div>
+</div>
+<div id="mainWrap" class="cw"><canvas id="mainCanvas"></canvas></div>
+<div class="controls">
+  <div class="sr">
+    <label>PUNCH POSITION</label>
+    <input type="range" id="punchSlider" min="0" max="100" step="0.2" value="0">
+    <span id="slPct" style="font-size:10px;color:#4a6585;min-width:38px;text-align:right">0%</span>
+  </div>
+  <div class="br">
+    <button id="btnDraw" class="b b-draw">▶ DRAW</button>
+    <button id="btnEject" class="b b-eject">⤴ EJECT</button>
+    <button id="btnReset" class="b b-reset">↺ RESET</button>
+    <div class="sg"><span class="sl">SPEED</span>
+      <button class="bs" data-speed="0.5">0.5×</button>
+      <button class="bs act" data-speed="1">1×</button>
+      <button class="bs" data-speed="2">2×</button>
+    </div>
+  </div>
+  <div class="ins">
+    Drag the slider to push the punch into the blank. Eject to retract — the formed cup retains its permanent plastic shape with only slight elastic springback.
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════════════
+//  TOOLING GEOMETRY (mm) — axisymmetric cross-section, showing right half
+// ══════════════════════════════════════════════════════════════════════
+const T = {
+  punchW: 25,       // punch half-width
+  punchR: 5,        // punch corner radius
+  dieW: 27,         // die opening half-width
+  dieR: 4,          // die entry radius
+  dieDepth: 56,     // die cavity depth
+  blankR: 58,       // blank half-width
+  blankT: 1.2,      // blank thickness
+  maxTravel: 48,    // max punch stroke (mm)
+  bhH: 10,          // blank holder height
+};
+const SPRINGBACK = 0.035;
+
+// ── State ─────────────────────────────────────────────────────────────
+let S = { punch: 0, maxPunch: 0, anim: false, dir: 1, spd: 1 };
+let animId = null;
+const canvas = document.getElementById("mainCanvas");
+const slider = document.getElementById("punchSlider");
+
+// ── Formed depth with plastic memory ──────────────────────────────────
+function formedDepth() {
+  if (S.punch >= S.maxPunch - 0.05) return S.punch;
+  return S.maxPunch * (1 - SPRINGBACK);
+}
+
+function stage() {
+  if (S.maxPunch < 0.5 && S.punch < 0.5) return "IDLE";
+  const fd = formedDepth();
+  const punchOnBlank = S.punch >= fd - 0.3;
+  if (punchOnBlank && S.punch > 0.5) {
+    const r = S.punch / T.maxTravel;
+    if (r < 0.12) return "INITIAL DRAW";
+    if (r < 0.50) return "DRAWING";
+    if (r < 0.85) return "DEEP DRAWING";
+    return "FULL DRAW";
+  }
+  if (S.punch < 1 && S.maxPunch > 2) return "EJECTED";
+  if (!punchOnBlank) return "PUNCH RETRACTED";
+  return "RETRACTING";
+}
+const SCOL = {"IDLE":"#64748b","INITIAL DRAW":"#0ea5e9","DRAWING":"#2563eb",
+  "DEEP DRAWING":"#f59e0b","FULL DRAW":"#ef4444","RETRACTING":"#10b981","PUNCH RETRACTED":"#8b5cf6","EJECTED":"#10b981"};
+
+// ══════════════════════════════════════════════════════════════════════
+//  BLANK PROFILE — builds the sheet centerline as connected segments
+//  Returns [{x,y}] from center (x=0) outward along the formed profile
+// ══════════════════════════════════════════════════════════════════════
+function blankProfile(depth) {
+  if (depth < 0.3) {
+    // flat blank
+    return [{x:0,y:0},{x:T.blankR,y:0}];
+  }
+  const pts = [];
+  const pw = T.punchW, pr = T.punchR, dw = T.dieW, dr = T.dieR;
+  const n = 20; // arc subdivisions
+
+  // 1. Cup bottom (flat, at depth)
+  pts.push({x:0, y:depth});
+  pts.push({x: pw - pr, y: depth});
+
+  // 2. Punch corner arc (quarter circle, bottom-right of punch)
+  //    Center at (pw - pr, depth - pr)
+  for (let i = 0; i <= n; i++) {
+    const a = (Math.PI/2) * (i/n); // 0 to π/2
+    pts.push({
+      x: (pw - pr) + pr * Math.sin(a),
+      y: (depth - pr) + pr * Math.cos(a)
+    });
+  }
+
+  // 3. Wall section: from top of punch corner to bottom of die corner
+  const wallTopY = dr;          // where die corner arc ends
+  const wallBotY = depth - pr;  // where punch corner arc starts
+  if (wallBotY > wallTopY + 0.5) {
+    // slight curvature outward on wall
+    const wallMidY = (wallTopY + wallBotY) / 2;
+    const wallX_top = dw - 0.3;
+    const wallX_bot = pw + 0.8;
+    const wallX_mid = (wallX_top + wallX_bot) / 2 + 0.4;
+    // Quadratic bezier-like interpolation for wall
+    const wn = 12;
+    for (let i = 1; i <= wn; i++) {
+      const t = i / wn;
+      // Blend from bottom to top
+      const tt = 1 - t;
+      const x = tt*tt*wallX_bot + 2*tt*t*wallX_mid + t*t*wallX_top;
+      const y = tt*tt*wallBotY + 2*tt*t*wallMidY + t*t*wallTopY;
+      pts.push({x, y});
+    }
+  }
+
+  // 4. Die entry corner arc (quarter circle)
+  //    Center at (dw, dr)
+  for (let i = 0; i <= n; i++) {
+    const a = (Math.PI/2) * (i/n); // 0 to π/2
+    pts.push({
+      x: dw + dr * (1 - Math.cos(a)),
+      y: dr * (1 - Math.sin(a))
+    });
+  }
+
+  // 5. Flange (horizontal on die surface, getting shorter as material draws in)
+  const flangeDrawIn = depth * 0.55;
+  const flangeStart = dw + dr;
+  const flangeEnd = Math.max(flangeStart + 3, T.blankR - flangeDrawIn);
+  pts.push({x: flangeStart + 0.5, y: 0});
+  pts.push({x: flangeEnd, y: 0});
+
+  return pts;
+}
+
+// Build inner + outer surfaces from centerline + thickness
+function blankSurfaces(profile, depth) {
+  const inner = [], outer = [];
+  const ht = T.blankT / 2;
+  for (let i = 0; i < profile.length; i++) {
+    let dx, dy;
+    if (i === 0) {
+      dx = profile[1].x - profile[0].x;
+      dy = profile[1].y - profile[0].y;
+    } else if (i === profile.length - 1) {
+      dx = profile[i].x - profile[i-1].x;
+      dy = profile[i].y - profile[i-1].y;
+    } else {
+      dx = profile[i+1].x - profile[i-1].x;
+      dy = profile[i+1].y - profile[i-1].y;
+    }
+    const len = Math.sqrt(dx*dx+dy*dy)||1;
+    let nx = -dy/len, ny = dx/len;
+
+    // Local thinning at punch corner
+    let lt = ht;
+    if (depth > 3) {
+      const p = profile[i];
+      const pcx = T.punchW - T.punchR, pcy = depth - T.punchR;
+      const d = Math.sqrt((p.x-pcx)**2 + (p.y-pcy)**2);
+      const zone = T.punchR * 3;
+      if (d < zone) {
+        lt *= 1 - 0.20 * (1 - d/zone) * Math.min(depth/T.maxTravel, 1);
+      }
+    }
+    inner.push({x: profile[i].x + nx*lt, y: profile[i].y + ny*lt});
+    outer.push({x: profile[i].x - nx*lt, y: profile[i].y - ny*lt});
+  }
+  return {inner, outer};
+}
+
+// ══════════════════════════════════════════════════════════════════════
+//  RENDERING
+// ══════════════════════════════════════════════════════════════════════
+function render() {
+  const dpr = window.devicePixelRatio||1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width*dpr; canvas.height = rect.height*dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(dpr,dpr);
+  const W = rect.width, H = rect.height;
+
+  // Background
+  ctx.fillStyle = "#eef1f5";
+  ctx.fillRect(0,0,W,H);
+
+  const cx = W/2;
+  const baseY = 135; // die surface y in screen
+  const sc = Math.min(W/170, (H-40)/110);
+  const sx = mm => cx + mm*sc;
+  const sy = mm => baseY + mm*sc;
+
+  const pd = S.punch;
+  const fd = formedDepth();
+  // PLASTICITY: blank depth is always the MAXIMUM of formed depth and punch depth.
+  // The blank NEVER goes back shallower than its permanent plastic deformation.
+  const blankD = Math.max(fd, pd);
+  const punchContact = pd >= blankD - 0.2; // punch is touching the blank
+  const st = stage();
+  const scol = SCOL[st];
+  const pw = T.punchW, pr = T.punchR, dw = T.dieW, dr = T.dieR;
+
+  // ── Die body ─────────────────────────────────────────────────────
+  function drawDie() {
+    for (const m of [1,-1]) {
+      const dieGrad = ctx.createLinearGradient(0, baseY, 0, sy(T.dieDepth));
+      dieGrad.addColorStop(0,"#5e6d7f"); dieGrad.addColorStop(0.3,"#6e7d90");
+      dieGrad.addColorStop(1,"#4e5d6f");
+      ctx.fillStyle = dieGrad;
+
+      ctx.beginPath();
+      // Top surface
+      ctx.moveTo(m>0? W+10 : -10, baseY);
+      ctx.lineTo(sx((dw+dr)*m), baseY);
+      // Die entry arc
+      const arcCx = sx(dw*m), arcCy = baseY + dr*sc;
+      if (m > 0) {
+        ctx.arc(arcCx, arcCy, dr*sc, -Math.PI/2, 0);
+      } else {
+        ctx.arc(arcCx, arcCy, dr*sc, -Math.PI/2, Math.PI, true);
+      }
+      // Down the cavity wall
+      ctx.lineTo(sx(dw*m), sy(T.dieDepth));
+      // Bottom
+      ctx.lineTo(m>0? W+10 : -10, sy(T.dieDepth));
+      ctx.closePath();
+      ctx.fill();
+
+      // Surface highlight
+      ctx.strokeStyle = "rgba(255,255,255,.12)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(m>0? W : 0, baseY+1);
+      ctx.lineTo(sx((dw+dr)*m), baseY+1);
+      ctx.stroke();
+    }
+    // Cavity back wall
+    ctx.fillStyle = "#3e4d5f";
+    ctx.fillRect(sx(-dw), sy(T.dieDepth - 2), (sx(dw)-sx(-dw)), 6*sc);
+
+    // Interior shadow
+    const cavSh = ctx.createLinearGradient(sx(-dw),0,sx(dw),0);
+    cavSh.addColorStop(0,"rgba(0,0,0,.12)"); cavSh.addColorStop(0.08,"rgba(0,0,0,.02)");
+    cavSh.addColorStop(0.92,"rgba(0,0,0,.02)"); cavSh.addColorStop(1,"rgba(0,0,0,.12)");
+    ctx.fillStyle = cavSh;
+    ctx.fillRect(sx(-dw), baseY, sx(dw)-sx(-dw), T.dieDepth*sc);
+
+    // Die labels
+    ctx.fillStyle = "rgba(190,210,235,.55)";
+    ctx.font = "bold 9px 'IBM Plex Mono',monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("DIE", sx(dw+dr+14), baseY+22);
+    ctx.fillText("DIE", sx(-dw-dr-14), baseY+22);
+  }
+
+  // ── Blank (formed sheet) ─────────────────────────────────────────
+  function drawBlank() {
+    const profile = blankProfile(blankD);
+    const {inner, outer} = blankSurfaces(profile, blankD);
+
+    for (const m of [1,-1]) {
+      ctx.beginPath();
+      // Outer surface
+      for (let i = 0; i < outer.length; i++) {
+        const px = sx(outer[i].x*m), py = sy(outer[i].y);
+        i===0? ctx.moveTo(px,py) : ctx.lineTo(px,py);
+      }
+      // Close back via inner surface (reversed)
+      for (let i = inner.length-1; i>=0; i--) {
+        ctx.lineTo(sx(inner[i].x*m), sy(inner[i].y));
+      }
+      ctx.closePath();
+
+      // Aluminum blank — dark bronze/copper metallic
+      const yMin = Math.min(...profile.map(p=>sy(p.y)));
+      const yMax = Math.max(...profile.map(p=>sy(p.y)));
+      const ag = ctx.createLinearGradient(0,yMin-5,0,yMax+5);
+      ag.addColorStop(0,"#6a5540"); ag.addColorStop(0.10,"#8b7355");
+      ag.addColorStop(0.25,"#a08968"); ag.addColorStop(0.40,"#b09878");
+      ag.addColorStop(0.50,"#a89070");
+      ag.addColorStop(0.60,"#957a58"); ag.addColorStop(0.80,"#7d6548");
+      ag.addColorStop(1,"#5e4d38");
+      ctx.fillStyle = ag;
+      ctx.fill();
+
+      // Dark edge line
+      ctx.strokeStyle = "rgba(50,35,20,.65)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Subtle highlight along outer surface
+      ctx.beginPath();
+      for (let i = 0; i < outer.length; i++) {
+        const px = sx(outer[i].x*m), py = sy(outer[i].y);
+        i===0? ctx.moveTo(px,py) : ctx.lineTo(px,py);
+      }
+      ctx.strokeStyle = "rgba(220,200,160,.3)";
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+  }
+
+  // ── Blank Holder ─────────────────────────────────────────────────
+  function drawBH() {
+    const bhBot = baseY - T.blankT*sc;
+    const bhTop = bhBot - T.bhH*sc;
+    for (const m of [1,-1]) {
+      const x1 = sx((dw+dr-1)*m);
+      const x2 = sx((T.blankR+4)*m);
+      const lx = Math.min(x1,x2), rw = Math.abs(x2-x1);
+      const bg = ctx.createLinearGradient(0,bhTop,0,bhBot);
+      bg.addColorStop(0,"#6a7a90"); bg.addColorStop(0.3,"#8494a8");
+      bg.addColorStop(0.5,"#8fa0b4"); bg.addColorStop(0.7,"#8494a8"); bg.addColorStop(1,"#5a6a80");
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.roundRect(lx,bhTop,rw,T.bhH*sc,2); ctx.fill();
+
+      // Spring arrows
+      const arX = (x1+x2)/2;
+      ctx.strokeStyle = scol; ctx.fillStyle = scol; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(arX, bhTop-10); ctx.lineTo(arX, bhTop+2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(arX,bhTop+4); ctx.lineTo(arX-4,bhTop-2); ctx.lineTo(arX+4,bhTop-2); ctx.closePath(); ctx.fill();
+
+      // Holder label
+      ctx.fillStyle = "rgba(190,210,235,.45)";
+      ctx.font = "bold 8px 'IBM Plex Mono',monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("HOLDER", (x1+x2)/2, bhTop-14);
+    }
+  }
+
+  // ── Punch ────────────────────────────────────────────────────────
+  function drawPunch() {
+    const pBot = pd;         // punch bottom y in mm
+    const pTop = pBot - 65;  // punch body extends upward
+    const shW = pw + 5;      // shoulder width
+
+    const pg = ctx.createLinearGradient(sx(-pw),0,sx(pw),0);
+    pg.addColorStop(0,"#556580"); pg.addColorStop(0.12,"#7888a0");
+    pg.addColorStop(0.30,"#8a9ab2"); pg.addColorStop(0.50,"#95a8be");
+    pg.addColorStop(0.70,"#8a9ab2"); pg.addColorStop(0.88,"#7888a0"); pg.addColorStop(1,"#556580");
+    ctx.fillStyle = pg;
+
+    ctx.beginPath();
+    ctx.moveTo(sx(-shW), sy(pTop));
+    ctx.lineTo(sx(shW), sy(pTop));
+    ctx.lineTo(sx(shW), sy(pTop+8));
+    ctx.lineTo(sx(pw), sy(pTop+8));
+    // Right wall down to corner
+    ctx.lineTo(sx(pw), sy(pBot-pr));
+    // Right punch corner arc
+    ctx.arc(sx(pw-pr), sy(pBot-pr), pr*sc, 0, Math.PI/2);
+    // Bottom face
+    ctx.lineTo(sx(-pw+pr), sy(pBot));
+    // Left punch corner arc
+    ctx.arc(sx(-pw+pr), sy(pBot-pr), pr*sc, Math.PI/2, Math.PI);
+    // Left wall up
+    ctx.lineTo(sx(-pw), sy(pTop+8));
+    ctx.lineTo(sx(-shW), sy(pTop+8));
+    ctx.closePath();
+    ctx.fill();
+
+    // Left edge highlight
+    ctx.strokeStyle = "rgba(255,255,255,.18)"; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(sx(-pw+1),sy(pTop+8)); ctx.lineTo(sx(-pw+1),sy(pBot-pr)); ctx.stroke();
+    // Bottom face highlight
+    ctx.strokeStyle = "rgba(0,0,0,.08)"; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(sx(-pw+pr),sy(pBot)); ctx.lineTo(sx(pw-pr),sy(pBot)); ctx.stroke();
+
+    // Label
+    ctx.fillStyle = "rgba(190,210,235,.55)";
+    ctx.font = "bold 10px 'IBM Plex Mono',monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("PUNCH", cx, sy(pTop+5));
+
+    // Force arrow (only when punch is in contact with blank)
+    if (punchContact && pd > 0.3) {
+      ctx.strokeStyle = "#2563eb"; ctx.fillStyle = "#2563eb"; ctx.lineWidth = 2.2;
+      const ay1 = sy(pTop-18), ay2 = sy(pTop-3);
+      ctx.beginPath(); ctx.moveTo(cx,ay1); ctx.lineTo(cx,ay2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx,ay2+3); ctx.lineTo(cx-5,ay2-4); ctx.lineTo(cx+5,ay2-4); ctx.closePath(); ctx.fill();
+      ctx.font = "bold 11px 'IBM Plex Mono',monospace";
+      ctx.fillText("F", cx, ay1-5);
+    }
+  }
+
+  // ── Dimensions & Annotations ─────────────────────────────────────
+  function drawAnnotations() {
+    ctx.setLineDash([3,3]);
+
+    // Punch depth dimension (right side)
+    if (pd > 2) {
+      const dimX = sx(pw+14);
+      ctx.strokeStyle = "rgba(37,99,235,.25)"; ctx.lineWidth=.8;
+      ctx.beginPath(); ctx.moveTo(dimX,baseY); ctx.lineTo(dimX,sy(pd)); ctx.stroke();
+      ctx.setLineDash([]);
+      // Ticks
+      ctx.strokeStyle = "#2563eb80"; ctx.lineWidth=1;
+      [baseY+1, sy(pd)-1].forEach(yy => {
+        ctx.beginPath(); ctx.moveTo(dimX-3,yy); ctx.lineTo(dimX+3,yy); ctx.stroke();
+      });
+      ctx.fillStyle = "#2563eb";
+      ctx.font = "bold 9px 'IBM Plex Mono',monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(pd.toFixed(1)+" mm", dimX+6, (baseY+sy(pd))/2+3);
+    }
+
+    // Formed depth (left side, when punch separated from blank)
+    const fdd = formedDepth();
+    if (!punchContact && fdd > 2) {
+      ctx.setLineDash([3,3]);
+      const fdX = sx(-pw-14);
+      ctx.strokeStyle = "rgba(245,158,11,.25)"; ctx.lineWidth=.8;
+      ctx.beginPath(); ctx.moveTo(fdX,baseY); ctx.lineTo(fdX,sy(fdd)); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "#f59e0b80"; ctx.lineWidth=1;
+      [baseY+1, sy(fdd)-1].forEach(yy => {
+        ctx.beginPath(); ctx.moveTo(fdX-3,yy); ctx.lineTo(fdX+3,yy); ctx.stroke();
+      });
+      ctx.fillStyle = "#f59e0b";
+      ctx.font = "bold 9px 'IBM Plex Mono',monospace";
+      ctx.textAlign = "right";
+      ctx.fillText(fdd.toFixed(1)+" mm", fdX-6, (baseY+sy(fdd))/2+3);
+      ctx.font = "bold 7px 'IBM Plex Mono',monospace";
+      ctx.fillText("FORMED", fdX-6, (baseY+sy(fdd))/2-8);
+    }
+
+    // Springback annotation
+    if (!punchContact && S.maxPunch > 5) {
+      const sb = S.maxPunch * SPRINGBACK;
+      ctx.fillStyle = "#10b981";
+      ctx.font = "bold 8.5px 'IBM Plex Mono',monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`↕ Springback: ${sb.toFixed(2)} mm  (${(SPRINGBACK*100).toFixed(1)}%)`, cx, sy(fdd)+20);
+    }
+
+    // Unloading label
+    if (st === "RETRACTING" || st === "EJECTED" || st === "PUNCH RETRACTED") {
+      ctx.fillStyle = "#8b5cf6";
+      ctx.font = "bold 10px 'IBM Plex Mono',monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("⬥ PERMANENT PLASTIC DEFORMATION RETAINED ⬥", cx, sy(-4));
+    }
+
+    ctx.setLineDash([]);
+
+    // Center line
+    ctx.setLineDash([6,4]);
+    ctx.strokeStyle = "rgba(0,0,0,.06)"; ctx.lineWidth=.8;
+    ctx.beginPath(); ctx.moveTo(cx,15); ctx.lineTo(cx,H-10); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(0,0,0,.12)";
+    ctx.font = "7px 'IBM Plex Mono',monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("CL", cx, H-6);
+
+    // Material label
+    if (blankD > 1) {
+      const lblAngle = Math.min(blankD / T.maxTravel, 1);
+      const lblX = sx(-(pw*0.3 + (dw-pw)*0.5*lblAngle));
+      const lblY = sy(blankD * 0.5);
+      ctx.save();
+      ctx.translate(lblX, lblY);
+      ctx.rotate(-Math.PI/2 * lblAngle * 0.6);
+      ctx.fillStyle = "rgba(80,100,120,.5)";
+      ctx.font = "bold 7px 'IBM Plex Mono',monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("Al 6061-T6", 0, 0);
+      ctx.restore();
+    }
+  }
+
+  // ── Draw order (back to front) ───────────────────────────────────
+  drawDie();
+  drawBlank();
+  drawBH();
+  drawPunch();
+  drawAnnotations();
+}
+
+// ── UI Update ─────────────────────────────────────────────────────────
+function updateUI() {
+  const st = stage(), col = SCOL[st], fd = formedDepth();
+  const dr = Math.min(100, (S.maxPunch/T.maxTravel)*100);
+  const sb = S.maxPunch>1? S.maxPunch*SPRINGBACK : 0;
+
+  document.getElementById("phaseBox").style.background = col+"15";
+  document.getElementById("phaseBox").style.border = "1.5px solid "+col+"55";
+  document.getElementById("phaseVal").style.color = col;
+  document.getElementById("phaseVal").textContent = st;
+  document.getElementById("depthVal").textContent = S.punch.toFixed(1)+" mm";
+  document.getElementById("formedVal").textContent = fd.toFixed(1)+" mm";
+  document.getElementById("ratioVal").textContent = dr.toFixed(0)+"%";
+  document.getElementById("springVal").textContent = sb>0.01? sb.toFixed(2)+" mm":"—";
+
+  slider.value = (S.punch/T.maxTravel)*100;
+  document.getElementById("slPct").textContent = Math.round(slider.value)+"%";
+
+  const btnDraw = document.getElementById("btnDraw");
+  btnDraw.textContent = S.anim&&S.dir>0? "⏸ PAUSE":"▶ DRAW";
+  btnDraw.className = "b b-draw"+(S.anim&&S.dir>0?" act":"");
+  render();
+}
+
+// ── Slider ────────────────────────────────────────────────────────────
+slider.addEventListener("input", e => {
+  S.punch = parseFloat(e.target.value)/100 * T.maxTravel;
+  if (S.punch > S.maxPunch) S.maxPunch = S.punch;
+  updateUI();
+});
+
+// ── Animation ─────────────────────────────────────────────────────────
+function startAnim() {
+  let last = null;
+  function step(t) {
+    if (!S.anim) return;
+    if (last !== null) {
+      const dt = (t-last)/1000;
+      S.punch += S.dir * 20 * S.spd * dt;
+      if (S.dir > 0) {
+        if (S.punch >= T.maxTravel) { S.punch = T.maxTravel; S.anim = false; }
+        S.maxPunch = Math.max(S.maxPunch, S.punch);
+      } else {
+        if (S.punch <= 0) { S.punch = 0; S.anim = false; }
+      }
+      updateUI();
+    }
+    last = t;
+    if (S.anim) animId = requestAnimationFrame(step);
+  }
+  animId = requestAnimationFrame(step);
+}
+
+document.getElementById("btnDraw").addEventListener("click", () => {
+  if (S.anim && S.dir>0) { S.anim=false; }
+  else { S.dir=1; S.anim=true; startAnim(); }
+  updateUI();
+});
+document.getElementById("btnEject").addEventListener("click", () => {
+  S.dir=-1; S.anim=true; startAnim(); updateUI();
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  if(animId) cancelAnimationFrame(animId);
+  S = {punch:0,maxPunch:0,anim:false,dir:1,spd:S.spd};
+  updateUI();
+});
+document.querySelectorAll(".bs").forEach(b => {
+  b.addEventListener("click", () => {
+    S.spd = parseFloat(b.dataset.speed);
+    document.querySelectorAll(".bs").forEach(x => x.classList.toggle("act",x===b));
+  });
+});
+window.addEventListener("resize", () => updateUI());
+updateUI();
+</script>
+</body>
+</html>

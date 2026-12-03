@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bending Stress Calculator — Rectangular Cross-Section</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #f5f5f3;
+    color: #1a1a1a;
+    min-height: 100vh;
+    padding: 2rem 1rem;
+  }
+
+  .wrapper { max-width: 820px; margin: 0 auto; }
+
+  h1 { font-size: 20px; font-weight: 500; margin-bottom: 4px; }
+  .subtitle { font-size: 13px; color: #6b6b6b; margin-bottom: 1.5rem; }
+
+  .formula-block {
+    background: #fff;
+    border: 0.5px solid #d0d0cc;
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-bottom: 1.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: center;
+    align-items: center;
+  }
+  .formula {
+    font-family: "Courier New", monospace;
+    font-size: 14px;
+    color: #4a4a4a;
+    letter-spacing: 0.02em;
+  }
+  .formula span { color: #3266ad; font-weight: 600; }
+  .formula-sep {
+    width: 1px; height: 24px;
+    background: #d0d0cc;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .grid.full { grid-template-columns: 1fr; }
+
+  .card {
+    background: #fff;
+    border: 0.5px solid #d0d0cc;
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+  }
+
+  .section-title {
+    font-size: 11px;
+    font-weight: 500;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    margin-bottom: 14px;
+  }
+
+  .ctrl { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .ctrl label { font-size: 13px; color: #555; width: 150px; flex-shrink: 0; }
+  .ctrl input[type=range] { flex: 1; accent-color: #3266ad; cursor: pointer; }
+  .ctrl .val { font-size: 13px; font-weight: 500; color: #1a1a1a; min-width: 72px; text-align: right; }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .metric {
+    background: #f5f5f3;
+    border-radius: 8px;
+    padding: 12px;
+    text-align: center;
+  }
+  .metric-label { font-size: 11px; color: #888; margin-bottom: 4px; }
+  .metric-val   { font-size: 21px; font-weight: 500; color: #1a1a1a; }
+  .metric-val.pos { color: #c0392b; }
+  .metric-val.neg { color: #2c5f9e; }
+  .metric-unit  { font-size: 11px; color: #888; }
+
+  .note { font-size: 12px; color: #6b6b6b; line-height: 1.6; }
+
+  .viz { display: flex; gap: 24px; align-items: flex-start; }
+  canvas { flex: 1; max-width: 360px; }
+  svg#crossSec { width: 220px; flex-shrink: 0; }
+
+  .legend {
+    display: flex; gap: 18px; flex-wrap: wrap;
+    font-size: 12px; color: #555;
+    margin-bottom: 12px;
+  }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 2px; }
+
+  @media (max-width: 620px) {
+    .grid { grid-template-columns: 1fr; }
+    .viz  { flex-direction: column; align-items: center; }
+    canvas { max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <h1>Bending Stress Calculator</h1>
+  <p class="subtitle">Rectangular cross-section — flexure formula (Euler–Bernoulli)</p>
+
+  <div class="formula-block">
+    <div class="formula"><span>σ(y)</span> = My / I</div>
+    <div class="formula-sep"></div>
+    <div class="formula">I = bh³ / 12</div>
+    <div class="formula-sep"></div>
+    <div class="formula"><span>σ(y)</span> = 12My / (bh³)</div>
+  </div>
+
+  <div class="grid">
+    <!-- Inputs -->
+    <div class="card">
+      <div class="section-title">Parameters</div>
+
+      <div class="ctrl">
+        <label>Bending moment M (kN·m)</label>
+        <input type="range" id="M" min="1" max="500" step="1" value="100">
+        <span class="val" id="Mval">100 kN·m</span>
+      </div>
+      <div class="ctrl">
+        <label>Width b (mm)</label>
+        <input type="range" id="b" min="20" max="300" step="1" value="100">
+        <span class="val" id="bval">100 mm</span>
+      </div>
+      <div class="ctrl">
+        <label>Height h (mm)</label>
+        <input type="range" id="h" min="50" max="600" step="1" value="300">
+        <span class="val" id="hval">300 mm</span>
+      </div>
+      <div class="ctrl">
+        <label>Position y (mm)</label>
+        <input type="range" id="y" min="-150" max="150" step="1" value="0">
+        <span class="val" id="yval">0 mm</span>
+      </div>
+
+      <div style="margin-top:10px;padding-top:10px;border-top:0.5px solid #e8e8e4">
+        <div class="section-title" style="margin-bottom:8px">Derived section properties</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px;color:#555">
+          <div>I = <strong id="I-val">—</strong> mm⁴</div>
+          <div>S = <strong id="S-val">—</strong> mm³</div>
+          <div>c = <strong id="c-val">—</strong> mm</div>
+          <div>A = <strong id="A-val">—</strong> mm²</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div class="card">
+      <div class="section-title">Results</div>
+      <div class="metrics">
+        <div class="metric">
+          <div class="metric-label">σ at y</div>
+          <div class="metric-val" id="sig-y">—</div>
+          <div class="metric-unit">MPa</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">σ_max (tension)</div>
+          <div class="metric-val pos" id="sig-max-t">—</div>
+          <div class="metric-unit">MPa</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">σ_max (compression)</div>
+          <div class="metric-val neg" id="sig-max-c">—</div>
+          <div class="metric-unit">MPa</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">σ at y / σ_max</div>
+          <div class="metric-val" id="ratio">—</div>
+          <div class="metric-unit">×</div>
+        </div>
+      </div>
+
+      <div class="note">
+        For positive M (sagging), the bottom fibre (y = &minus;h/2) is in
+        <strong style="color:#c0392b">tension</strong> and the top fibre (y = +h/2) is in
+        <strong style="color:#2c5f9e">compression</strong>.
+        Stress is zero at the neutral axis (y = 0).
+      </div>
+    </div>
+  </div>
+
+  <!-- Visualisation -->
+  <div class="grid full">
+    <div class="card">
+      <div class="section-title">Stress distribution</div>
+      <div class="legend">
+        <span><span class="dot" style="background:#c0392b"></span>Tension (+)</span>
+        <span><span class="dot" style="background:#2c5f9e"></span>Compression (−)</span>
+        <span><span class="dot" style="background:#e67e22; border-radius:50%"></span>σ at y</span>
+      </div>
+      <div class="viz">
+        <div style="position:relative;height:320px;flex:1;max-width:360px">
+          <canvas id="distChart"
+            role="img"
+            aria-label="Linear bending stress distribution across beam height">
+          </canvas>
+        </div>
+        <svg id="crossSec" viewBox="0 0 220 300" role="img"
+          aria-label="Rectangular cross-section with bending stress colour map and y marker">
+        </svg>
+      </div>
+    </div>
+  </div>
+
+</div><!-- .wrapper -->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let chart;
+
+function getVals() {
+  const M = +$('M').value * 1e3;       // N·m
+  const b = +$('b').value * 1e-3;      // m
+  const h = +$('h').value * 1e-3;      // m
+  const y = +$('y').value * 1e-3;      // m
+  return { M, b, h, y };
+}
+
+function sigma(M, b, h, y) {
+  return (12 * M * y) / (b * h * h * h);  // Pa
+}
+
+function toExp(val) {
+  if (val === 0) return '0';
+  const exp = Math.floor(Math.log10(Math.abs(val)));
+  const coeff = (val / Math.pow(10, exp)).toFixed(2);
+  return coeff + '×10' + superscript(exp);
+}
+
+function superscript(n) {
+  const map = { '-': '⁻', '0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹' };
+  return String(n).split('').map(c => map[c] || c).join('');
+}
+
+function fmt(val, dp = 2) {
+  return Math.abs(val) >= 1e6
+    ? toExp(val)
+    : val.toFixed(dp);
+}
+
+function update() {
+  const { M, b, h, y } = getVals();
+  const hMm = h * 1000;
+
+  // Clamp y slider to ±h/2
+  const ySlider = $('y');
+  ySlider.min = -(hMm / 2);
+  ySlider.max =  (hMm / 2);
+  const yClamped = Math.max(-h / 2, Math.min(h / 2, y));
+
+  $('Mval').textContent = $('M').value + ' kN·m';
+  $('bval').textContent = $('b').value + ' mm';
+  $('hval').textContent = $('h').value + ' mm';
+  $('yval').textContent = $('y').value + ' mm';
+
+  // Section properties (in mm units for display)
+  const bMm = b * 1000, hMm2 = h * 1000;
+  const I_mm4 = (bMm * Math.pow(hMm2, 3)) / 12;
+  const c_mm  = hMm2 / 2;
+  const S_mm3 = I_mm4 / c_mm;
+  const A_mm2 = bMm * hMm2;
+
+  $('I-val').textContent = fmt(I_mm4, 0);
+  $('S-val').textContent = fmt(S_mm3, 0);
+  $('c-val').textContent = c_mm.toFixed(1);
+  $('A-val').textContent = A_mm2.toFixed(0);
+
+  // Stresses (MPa)
+  const sigY    = sigma(M, b, h, yClamped) / 1e6;
+  const sigMaxT = sigma(M, b, h, -h / 2) / 1e6;  // tension: y = -h/2 for positive M
+  const sigMaxC = sigma(M, b, h,  h / 2) / 1e6;  // compression: y = +h/2
+
+  $('sig-y').textContent    = sigY.toFixed(3);
+  $('sig-max-t').textContent = Math.abs(sigMaxT).toFixed(3);
+  $('sig-max-c').textContent = Math.abs(sigMaxC).toFixed(3);
+
+  const ratio = (sigMaxT !== 0) ? (sigY / sigMaxT).toFixed(3) : '—';
+  $('ratio').textContent = ratio;
+
+  // Colour the σ-at-y result
+  const sigEl = $('sig-y');
+  sigEl.className = 'metric-val' + (sigY > 0 ? ' pos' : sigY < 0 ? ' neg' : '');
+
+  drawChart(M, b, h, yClamped);
+  drawCrossSection(h, b, yClamped, M);
+}
+
+function drawChart(M, b, h, y) {
+  const n   = 60;
+  const ys  = Array.from({ length: n + 1 }, (_, i) => -h / 2 + i * h / n);
+  const sigs = ys.map(yi => sigma(M, b, h, yi) / 1e6);
+  const sigAtY = sigma(M, b, h, y) / 1e6;
+  const yMm  = ys.map(v => (v * 1000).toFixed(1));
+  const step = h * 1000 / n + 1;
+
+  const canvas = $('distChart');
+  if (chart) { chart.destroy(); }
+
+  const maxAbs = Math.max(...sigs.map(Math.abs));
+
+  chart = new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels: yMm,
+      datasets: [
+        {
+          label: 'σ(y)',
+          data: sigs,
+          borderColor: '#3266ad',
+          backgroundColor: ctx => {
+            const grd = ctx.chart.ctx.createLinearGradient(0, 0, 300, 0);
+            grd.addColorStop(0, 'rgba(192,57,43,0.15)');
+            grd.addColorStop(0.5, 'rgba(255,255,255,0)');
+            grd.addColorStop(1, 'rgba(44,95,158,0.15)');
+            return grd;
+          },
+          fill: 'origin',
+          tension: 0,
+          pointRadius: 0,
+          borderWidth: 2
+        },
+        {
+          label: 'σ at y',
+          data: yMm.map(yl => Math.abs(parseFloat(yl) - y * 1000) < step ? sigAtY : null),
+          borderColor: '#e67e22',
+          backgroundColor: '#e67e22',
+          pointRadius: 7,
+          pointHoverRadius: 9,
+          showLine: false,
+          fill: false
+        }
+      ]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => ' σ = ' + ctx.parsed.x.toFixed(3) + ' MPa'
+          }
+        }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: 'σ (MPa)', font: { size: 12 } },
+          min: -maxAbs * 1.15,
+          max:  maxAbs * 1.15,
+          grid: { color: 'rgba(128,128,128,0.15)' },
+          ticks: { maxTicksLimit: 7 }
+        },
+        y: {
+          title: { display: true, text: 'y (mm)', font: { size: 12 } },
+          grid: { color: 'rgba(128,128,128,0.15)' },
+          ticks: { maxTicksLimit: 9 }
+        }
+      }
+    }
+  });
+}
+
+function drawCrossSection(h, b, y, M) {
+  const svg   = $('crossSec');
+  const W = 220, H = 300;
+  const rectW = 72, rectH = 210;
+  const cx = W / 2, cy = H / 2;
+  const rx = cx - rectW / 2, ry = cy - rectH / 2;
+  const yPx = cy - (y / (h / 2)) * (rectH / 2);
+  const hMm = (h * 1000).toFixed(0);
+  const bMm = (b * 1000).toFixed(0);
+
+  // Build a vertical gradient fill for tension/compression (positive M: bottom = tension)
+  // Using stacked thin rects approximating the gradient
+  let gradRects = '';
+  const steps = 40;
+  for (let i = 0; i < steps; i++) {
+    const t  = i / steps;
+    const y1 = ry + i * (rectH / steps);
+    const rh = rectH / steps + 1;
+    // y goes from +h/2 (top) to -h/2 (bottom) as we go down
+    const frac = 1 - 2 * t;   // +1 at top, -1 at bottom
+    let r, g, bl;
+    if (frac > 0) {
+      // compression (blue)
+      r  = Math.round(44  + (255 - 44)  * (1 - frac));
+      g  = Math.round(95  + (255 - 95)  * (1 - frac));
+      bl = Math.round(158 + (255 - 158) * (1 - frac));
+    } else {
+      // tension (red)
+      const f = -frac;
+      r  = Math.round(192 + (255 - 192) * (1 - f));
+      g  = Math.round(57  + (255 - 57)  * (1 - f));
+      bl = Math.round(43  + (255 - 43)  * (1 - f));
+    }
+    gradRects += `<rect x="${rx}" y="${y1.toFixed(1)}" width="${rectW}" height="${(rh).toFixed(1)}"
+      fill="rgb(${r},${g},${bl})" opacity="0.55"/>`;
+  }
+
+  svg.innerHTML = `
+    ${gradRects}
+    <rect x="${rx}" y="${ry}" width="${rectW}" height="${rectH}"
+      fill="none" stroke="#555" stroke-width="1.5"/>
+
+    <!-- Neutral axis -->
+    <line x1="${cx - 62}" y1="${cy}" x2="${cx + 62}" y2="${cy}"
+      stroke="#888" stroke-width="1" stroke-dasharray="5,3"/>
+    <text x="${cx + 66}" y="${cy + 4}" font-size="11" fill="#777">N.A.</text>
+
+    <!-- y marker -->
+    <line x1="${rx - 10}" y1="${yPx}" x2="${rx + rectW + 10}" y2="${yPx}"
+      stroke="#e67e22" stroke-width="2"/>
+    <circle cx="${cx}" cy="${yPx}" r="5" fill="#e67e22"/>
+    <text x="${rx + rectW + 14}" y="${yPx + 4}" font-size="11" fill="#e67e22" font-weight="500">y</text>
+
+    <!-- fibre labels -->
+    <text x="${rx + rectW / 2}" y="${ry - 8}" font-size="10" fill="#2c5f9e"
+      text-anchor="middle" font-weight="600">− (comp)</text>
+    <text x="${rx + rectW / 2}" y="${ry + rectH + 14}" font-size="10" fill="#c0392b"
+      text-anchor="middle" font-weight="600">+ (tension)</text>
+
+    <!-- edge labels -->
+    <text x="${rx - 5}" y="${ry + 4}" font-size="10" fill="#555" text-anchor="end">+h/2</text>
+    <text x="${rx - 5}" y="${ry + rectH + 4}" font-size="10" fill="#555" text-anchor="end">−h/2</text>
+
+    <!-- dimension labels -->
+    <text x="${cx}" y="${H - 4}" font-size="11" fill="#777"
+      text-anchor="middle">b = ${bMm} mm</text>
+    <text x="12" y="${cy + 4}" font-size="11" fill="#777" text-anchor="middle"
+      transform="rotate(-90,12,${cy})">h = ${hMm} mm</text>
+  `;
+}
+
+['M', 'b', 'h', 'y'].forEach(id => $(id).addEventListener('input', update));
+update();
+</script>
+</body>
+</html>
